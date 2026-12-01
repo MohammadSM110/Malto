@@ -15,6 +15,13 @@
 # Disable directory listing and avoid MultiViews conflicts with routes
 Options -Indexes -MultiViews
 
+# Explicitly allow read access to static web assets
+<IfModule mod_authz_core.c>
+  <FilesMatch "\.(html|js|mjs|css|map|png|jpg|jpeg|webp|svg|ico|woff|woff2|json|webmanifest)$">
+    Require all granted
+  </FilesMatch>
+</IfModule>
+
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase /

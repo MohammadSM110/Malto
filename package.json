@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "NODE_ENV=production vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs && mkdir -p dist/landing && cp dist/index.html dist/landing/index.html && cp public/.htaccess dist/.htaccess && python3 -c \"import zipfile, os; z = zipfile.ZipFile('public_html_files.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(os.path.join(r, f), os.path.relpath(os.path.join(r, f), 'dist')) for r, d, files in os.walk('dist') for f in files if not f.endswith('.map')]; z.close()\"",
+    "build": "NODE_ENV=production vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs && mkdir -p dist/landing && cp dist/index.html dist/landing/index.html && cp public/.htaccess dist/.htaccess && python3 -c \"import zipfile, os; z = zipfile.ZipFile('public_html_files.zip', 'w', zipfile.ZIP_DEFLATED); seen = set();\nfor r, dirs, files in os.walk('dist'):\n  for d in sorted(dirs):\n    rel = os.path.relpath(os.path.join(r, d), 'dist').rstrip('/') + '/'\n    if rel not in seen:\n      seen.add(rel)\n      zi = zipfile.ZipInfo(rel)\n      zi.create_system = 3\n      zi.external_attr = (0o40755 << 16) | 0x10\n      z.writestr(zi, '')\n  for f in sorted(files):\n    if f.endswith('.map'): continue\n    fp = os.path.join(r, f)\n    rel = os.path.relpath(fp, 'dist')\n    zi = zipfile.ZipInfo(rel)\n    zi.create_system = 3\n    zi.external_attr = (0o100644 << 16)\n    with open(fp, 'rb') as fh: z.writestr(zi, fh.read())\nz.close()\"",
     "build:android": "vite build && npx cap sync android",
     "cap:sync": "npx cap sync android",
     "cap:open": "npx cap open android",

@@ -18,7 +18,7 @@ deployment:
     - /bin/cp -f public/.htaccess $DEPLOYPATH/.htaccess 2>/dev/null || true
 
     # 6. Ensure correct file and folder permissions for web server (755 folders, 644 files)
-    - /bin/chmod 755 $DEPLOYPATH 2>/dev/null || true
-    - /bin/chmod 644 $DEPLOYPATH/index.html $DEPLOYPATH/.htaccess 2>/dev/null || true
-    - /bin/chmod -R 755 $DEPLOYPATH/assets $DEPLOYPATH/images $DEPLOYPATH/landing 2>/dev/null || true
-    - /bin/chmod 644 $DEPLOYPATH/landing/index.html 2>/dev/null || true
+    - chmod 755 "$DEPLOYPATH" 2>/dev/null || true
+    - chmod 644 "$DEPLOYPATH/index.html" "$DEPLOYPATH/.htaccess" "$DEPLOYPATH/manifest.json" "$DEPLOYPATH/logo.png" "$DEPLOYPATH/logo.jpg" "$DEPLOYPATH/favicon.ico" "$DEPLOYPATH/favicon.png" "$DEPLOYPATH/apple-touch-icon.png" 2>/dev/null || true
+    - find "$DEPLOYPATH/assets" "$DEPLOYPATH/images" "$DEPLOYPATH/landing" -type d -exec chmod 755 {} + 2>/dev/null || true
+    - find "$DEPLOYPATH/assets" "$DEPLOYPATH/images" "$DEPLOYPATH/landing" -type f -exec chmod 644 {} + 2>/dev/null || true
