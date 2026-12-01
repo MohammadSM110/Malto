@@ -1,6 +1,8 @@
 <IfModule mod_mime.c>
   AddType application/javascript .js .mjs
   AddType text/css .css
+  AddType font/woff2 .woff2
+  AddType font/woff .woff
   AddType image/svg+xml .svg
   AddType image/png .png
   AddType image/jpeg .jpg .jpeg
@@ -17,18 +19,32 @@ Options -Indexes -MultiViews
   RewriteEngine On
   RewriteBase /
 
-  # Redirect all HTTP requests to HTTPS for site security
-  RewriteCond %{HTTPS} off [OR]
-  RewriteCond %{HTTP:X-Forwarded-Proto} =http
+  # Redirect HTTP to HTTPS safely (compatible with reverse proxies / Cloudflare)
+  RewriteCond %{HTTPS} off
+  RewriteCond %{HTTP:X-Forwarded-Proto} !https
   RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
-  DirectoryIndex index.html
+  # Block direct web access to source, config, and server files if DocumentRoot is repo root
+  RewriteRule ^(src|node_modules|android|\.git|\.aistudio|server\.ts|package.*\.json|tsconfig\.json|firebase.*\.json|firestore\.rules|\.cpanel\.yml|\.env.*|vite\.config\.ts|capacitor\.config\.ts|bun\.lock) - [F,L]
 
-  # Explicit SPA Route Rewrites with query-string preservation
+  # If already rewritten to dist/, stop rewriting
+  RewriteRule ^dist/ - [L]
+
+  # When DocumentRoot is the repository root and dist/index.html exists, serve built app from dist/
+  RewriteCond %{DOCUMENT_ROOT}/dist/index.html -f
+  RewriteRule ^$ dist/index.html [L]
+
+  RewriteCond %{DOCUMENT_ROOT}/dist/index.html -f
+  RewriteCond %{DOCUMENT_ROOT}/dist/$1 -f
+  RewriteRule ^(.*)$ dist/$1 [L]
+
+  RewriteCond %{DOCUMENT_ROOT}/dist/index.html -f
+  RewriteRule ^ dist/index.html [L,QSA]
+
+  # Fallback when deployed directly as webroot (no dist/ subdirectory)
+  DirectoryIndex index.html
   RewriteRule ^landing/?$ index.html [L,QSA]
   RewriteRule ^admin/?$ index.html [L,QSA]
-
-  # SPA fallback routing: Send all non-file and non-directory requests to index.html
   RewriteRule ^index\.html$ - [L]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
@@ -42,6 +58,8 @@ Options -Indexes -MultiViews
   ExpiresByType text/html "access plus 0 seconds"
   ExpiresByType application/javascript "access plus 1 year"
   ExpiresByType text/css "access plus 1 year"
+  ExpiresByType font/woff2 "access plus 1 year"
+  ExpiresByType font/woff "access plus 1 year"
   ExpiresByType image/png "access plus 1 month"
   ExpiresByType image/jpeg "access plus 1 month"
   ExpiresByType image/svg+xml "access plus 1 month"

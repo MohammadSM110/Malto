@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 export interface SplashScreenProps {
   onFinish?: () => void;
@@ -11,27 +11,37 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 }) => {
   const [isVisible, setIsVisible] = useState(true);
   const [isFading, setIsFading] = useState(false);
+  const onFinishRef = useRef(onFinish);
+  onFinishRef.current = onFinish;
+  const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    // Keep splash screen visible for at least minDisplayTimeMs
+    // Keep splash screen visible for at least minDisplayTimeMs without resetting on parent re-renders
     const timer = setTimeout(() => {
       setIsFading(true);
-      const exitTimer = setTimeout(() => {
+      exitTimerRef.current = setTimeout(() => {
         setIsVisible(false);
-        onFinish?.();
+        onFinishRef.current?.();
       }, 700); // 700ms smooth fade-out
-      return () => clearTimeout(exitTimer);
     }, minDisplayTimeMs);
 
-    return () => clearTimeout(timer);
-  }, [minDisplayTimeMs, onFinish]);
+    return () => {
+      clearTimeout(timer);
+      if (exitTimerRef.current) {
+        clearTimeout(exitTimerRef.current);
+      }
+    };
+  }, [minDisplayTimeMs]);
 
   const handleSkip = () => {
     if (isFading) return;
     setIsFading(true);
-    setTimeout(() => {
+    if (exitTimerRef.current) {
+      clearTimeout(exitTimerRef.current);
+    }
+    exitTimerRef.current = setTimeout(() => {
       setIsVisible(false);
-      onFinish?.();
+      onFinishRef.current?.();
     }, 400);
   };
 

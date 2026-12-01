@@ -387,13 +387,19 @@ function MaaltoApp({
 
   // Active user city location context (default Tehran or from user profile)
   const [activeCity, setActiveCity] = useState<string>(() => {
-    return localStorage.getItem('maalto_user_city') || userProfile?.city || 'تهران';
+    try {
+      return localStorage.getItem('maalto_user_city') || userProfile?.city || 'تهران';
+    } catch {
+      return userProfile?.city || 'تهران';
+    }
   });
 
   React.useEffect(() => {
     if (userProfile?.city) {
       setActiveCity(userProfile.city);
-      localStorage.setItem('maalto_user_city', userProfile.city);
+      try {
+        localStorage.setItem('maalto_user_city', userProfile.city);
+      } catch {}
     }
   }, [userProfile?.city]);
 
@@ -937,7 +943,8 @@ function MaaltoApp({
               {/* TAB 4: PROFILE TAB WITH FIREBASE AUTH */}
               {mobileTab === 'profile' && (
                 <main className="flex-1 w-full max-w-md mx-auto px-4 py-8 flex flex-col gap-4 pb-24 text-start">
-                  <div className="bg-white rounded-3xl p-6 border border-[#E2E8F0] shadow-xs flex flex-col gap-4">
+                  {isAuthenticated && (
+                    <div className="bg-white rounded-3xl p-6 border border-[#E2E8F0] shadow-xs flex flex-col gap-4">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-3">
                         {userProfile?.avatarUrl ? (
@@ -1021,17 +1028,8 @@ function MaaltoApp({
                         startIcon={<User size={14} />}
                         className="w-full"
                       >
-                        مدیریت حساب و احراز هویت (Firebase Auth)
+                        مدیریت حساب و احراز هویت
                       </Button>
-                      {onNavigateToLanding && (
-                        <button
-                          type="button"
-                          onClick={onNavigateToLanding}
-                          className="text-xs text-[#2563EB] hover:underline py-1.5 font-medium flex items-center justify-center gap-1 cursor-pointer"
-                        >
-                          <span>مشاهده صفحه معرفی مالتو (صفحه اصلی)</span>
-                        </button>
-                      )}
                       {currentUser && (
                         <button
                           type="button"
@@ -1044,6 +1042,7 @@ function MaaltoApp({
                       )}
                     </div>
                   </div>
+                  )}
 
                   {/* USER-OWNED ITEMS SECTION (کالاهای اهدایی من) */}
                   <div className="bg-white rounded-3xl p-6 border border-[#E2E8F0] shadow-xs flex flex-col gap-4 text-start">
@@ -1690,6 +1689,10 @@ export default function App() {
     }
   };
 
+  const handleSplashFinish = React.useCallback(() => {
+    setShowSplash(false);
+  }, []);
+
   const isAdminRoute = currentPath === 'admin';
   const isLandingRoute = currentPath === 'landing';
 
@@ -1700,7 +1703,7 @@ export default function App() {
       ) : (
         <>
           {showSplash && currentPath === 'app' && (
-            <SplashScreen onFinish={() => setShowSplash(false)} />
+            <SplashScreen onFinish={handleSplashFinish} />
           )}
           {isAdminRoute ? (
             <AdminPanel onNavigateHome={() => navigateTo('/')} />

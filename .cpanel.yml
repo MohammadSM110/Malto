@@ -3,16 +3,23 @@ deployment:
   tasks:
     # 1. Define target deployment path (default: public_html for main domain)
     # For a subdomain or addon domain, check cPanel > Domains > Document Root
-    - export DEPLOYPATH=$HOME/public_html/
+    - export DEPLOYPATH=$HOME/public_html
     - /bin/mkdir -p $DEPLOYPATH
 
-    # 2. Copy production build files to web root
+    # 2. Remove stale hashed assets before copying fresh build output
+    - /bin/rm -rf $DEPLOYPATH/assets
+
+    # 3. Copy production build files to web root
     - /bin/cp -R dist/. $DEPLOYPATH/
 
-    # 3. Ensure Apache .htaccess is present for React SPA routing
+    # 4. Remove Node server bundle files not needed in static public_html
+    - /bin/rm -f $DEPLOYPATH/server.cjs $DEPLOYPATH/server.cjs.map
+
+    # 5. Ensure Apache .htaccess is present for React SPA routing
     - /bin/cp public/.htaccess $DEPLOYPATH/.htaccess 2>/dev/null || true
 
-    # 4. Ensure correct file and folder permissions for web server (755 folders, 644 files)
+    # 6. Ensure correct file and folder permissions for web server (755 folders, 644 files)
+    - /bin/chmod 755 $DEPLOYPATH 2>/dev/null || true
     - /bin/chmod 644 $DEPLOYPATH/index.html 2>/dev/null || true
     - /bin/chmod 644 $DEPLOYPATH/.htaccess 2>/dev/null || true
     - /bin/chmod -R 755 $DEPLOYPATH/assets 2>/dev/null || true
