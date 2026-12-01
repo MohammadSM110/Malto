@@ -11,6 +11,7 @@ import {
   Key,
 } from 'lucide-react';
 import { toEnglishDigits } from '../../utils/phoneUtils.ts';
+import { getApiUrl } from '../../lib/api.ts';
 
 interface AdminAuthGateProps {
   children: React.ReactNode;
@@ -67,7 +68,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ children, onNaviga
 
       // Check server API endpoint to verify cryptographic signature and expiration
       try {
-        const res = await fetch('/api/admin/verify', {
+        const res = await fetch(getApiUrl('/api/admin/verify'), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -135,7 +136,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ children, onNaviga
 
     try {
       // 1. Authenticate with server-side endpoint
-      const res = await fetch('/api/admin/login', {
+      const res = await fetch(getApiUrl('/api/admin/login'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

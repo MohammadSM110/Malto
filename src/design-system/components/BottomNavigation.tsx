@@ -25,7 +25,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
       className={cn(
         'w-full bg-white/95 backdrop-blur-md border-t border-[#E2E8F0]',
         'shadow-[0_-4px_16px_rgba(15,23,42,0.04)] select-none',
-        isFixed ? 'fixed bottom-0 inset-x-0 z-40' : 'relative',
+        isFixed ? 'fixed bottom-0 inset-x-0 z-40 pb-safe' : 'relative',
         className
       )}
       aria-label="ناوبری اصلی مالتو"

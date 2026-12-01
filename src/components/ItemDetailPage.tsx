@@ -4,6 +4,7 @@ import { toPersianDigits } from '../design-system/utils/persian.ts';
 import { Button } from '../design-system/components/Button.tsx';
 import { ConditionBadge, CategoryPill, Badge } from '../design-system/components/Badge.tsx';
 import { ExploreItem, EXPLORE_ITEMS } from '../data/exploreData.ts';
+import { getPublicShareUrl } from '../lib/api.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { createItemRequest, incrementItemViews } from '../lib/firestoreService.ts';
 import {
@@ -121,7 +122,7 @@ export const ItemDetailPage: React.FC<ItemDetailPageProps> = ({
   };
 
   const handleCopyShareLink = () => {
-    navigator.clipboard?.writeText?.(window.location.href);
+    navigator.clipboard?.writeText?.(getPublicShareUrl(item.id));
     showToast('لینک هدیه در حافظه کپی شد');
     setIsShareModalOpen(false);
   };

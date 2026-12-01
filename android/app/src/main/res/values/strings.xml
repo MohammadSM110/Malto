@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">مالتو</string>
+    <string name="title_activity_main">مالتو</string>
+    <string name="package_name">ir.maltoo.app</string>
+    <string name="custom_url_scheme">ir.maltoo.app</string>
+</resources>

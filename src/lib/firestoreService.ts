@@ -525,33 +525,20 @@ export async function upsertUserProfile(
 
   // Always cache locally first so user operations never stall or break
   try {
-    localStorage.setItem('maalto_local_user_profile', JSON.stringify(finalProfile));
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      localStorage.setItem('maalto_local_user_profile', JSON.stringify(finalProfile));
+      localStorage.setItem('maalto_current_uid', profile.uid);
+    }
   } catch (e) {
     console.warn('LocalStorage save warning:', e);
   }
 
   try {
     const userRef = doc(db, COLLECTIONS.USERS, profile.uid);
-    const snap = await getDoc(userRef);
-
-    if (snap.exists()) {
-      const existing = snap.data() as UserProfile;
-      const mergedProfile = cleanFirestoreData({
-        ...existing,
-        ...finalProfile,
-        accountPassword: profile.accountPassword || existing.accountPassword || '',
-        lastLoginAt: new Date().toISOString(),
-      });
-      await updateDoc(userRef, mergedProfile as any);
-      try {
-        localStorage.setItem('maalto_local_user_profile', JSON.stringify(mergedProfile));
-      } catch {}
-      return mergedProfile;
-    } else {
-      const cleanedProfile = cleanFirestoreData(finalProfile);
-      await setDoc(userRef, cleanedProfile);
-      return cleanedProfile;
-    }
+    const cleanedProfile = cleanFirestoreData(finalProfile);
+    // Atomic upsert with merge: true avoids redundant getDoc network round-trip
+    await setDoc(userRef, cleanedProfile, { merge: true });
+    return finalProfile;
   } catch (error) {
     console.warn('Firestore user profile sync warning (operating in resilient local mode):', error);
     return finalProfile;
@@ -681,11 +668,45 @@ export async function getLocations(): Promise<LocationDoc[]> {
   return IRAN_CITIES_DATA;
 }
 
+// Global memory cache to prevent repeated redundant seed checks
+let isCatalogAlreadySeeded = false;
+
 /**
  * Seed initial sample catalog of 30 realistic giveaway items, active donor users, and locations into Firestore
  */
 export async function seedInitialDataIfEmpty(currentUserId?: string): Promise<boolean> {
+  // 1. Instant in-memory / session check
+  if (isCatalogAlreadySeeded) return false;
   try {
+    if (typeof window !== 'undefined' && sessionStorage.getItem('maalto_catalog_seeded') === 'true') {
+      isCatalogAlreadySeeded = true;
+      return false;
+    }
+  } catch {}
+
+  try {
+    // 2. Fast single-document probe: If the catalog already has items, immediately mark seeded
+    if (EXPLORE_ITEMS.length > 0) {
+      try {
+        const sampleRef = doc(db, COLLECTIONS.ITEMS, EXPLORE_ITEMS[0].id);
+        const sampleSnap = await Promise.race([
+          getDoc(sampleRef),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500))
+        ]);
+        if (sampleSnap && sampleSnap.exists()) {
+          isCatalogAlreadySeeded = true;
+          try {
+            if (typeof window !== 'undefined') {
+              sessionStorage.setItem('maalto_catalog_seeded', 'true');
+            }
+          } catch {}
+          return false;
+        }
+      } catch (err) {
+        console.warn('Catalog probe note:', err);
+      }
+    }
+
     let seededCount = 0;
 
     // Helper map donorName to donorId
@@ -1303,18 +1324,7 @@ export async function checkPhoneRegistered(phone: string): Promise<boolean> {
   const normalized = normalizeIranianPhone(phone);
   if (!normalized) return false;
 
-  // 1. Check phone_registry in Firestore
-  try {
-    const docRef = doc(db, COLLECTIONS.PHONE_REGISTRY, normalized);
-    const snap = await getDoc(docRef);
-    if (snap.exists()) {
-      return true;
-    }
-  } catch (err) {
-    console.warn('Phone registry lookup notice:', err);
-  }
-
-  // 2. Check local registered phones store as backup
+  // 1. Instant local storage cache check (0ms)
   try {
     const cached = localStorage.getItem('maalto_registered_phones');
     if (cached) {
@@ -1324,6 +1334,29 @@ export async function checkPhoneRegistered(phone: string): Promise<boolean> {
       }
     }
   } catch {}
+
+  // 2. Fast check of phone_registry in Firestore with timeout protection
+  try {
+    const docRef = doc(db, COLLECTIONS.PHONE_REGISTRY, normalized);
+    const snap = await Promise.race([
+      getDoc(docRef),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1200))
+    ]);
+    if (snap && snap.exists()) {
+      // Sync local cache
+      try {
+        const cached = localStorage.getItem('maalto_registered_phones');
+        const list: string[] = cached ? JSON.parse(cached) : [];
+        if (!list.includes(normalized)) {
+          list.push(normalized);
+          localStorage.setItem('maalto_registered_phones', JSON.stringify(list));
+        }
+      } catch {}
+      return true;
+    }
+  } catch (err) {
+    console.warn('Phone registry lookup notice:', err);
+  }
 
   return false;
 }
@@ -1335,18 +1368,7 @@ export async function savePhoneToRegistry(phone: string, uid: string): Promise<v
   const normalized = normalizeIranianPhone(phone);
   if (!normalized) return;
 
-  try {
-    const docRef = doc(db, COLLECTIONS.PHONE_REGISTRY, normalized);
-    await setDoc(docRef, cleanFirestoreData({
-      phone: normalized,
-      uid,
-      registeredAt: new Date().toISOString(),
-    }));
-  } catch (err) {
-    console.warn('Save phone to registry warning:', err);
-  }
-
-  // Also cache locally
+  // Cache locally first for instant availability across app
   try {
     const cached = localStorage.getItem('maalto_registered_phones');
     const list: string[] = cached ? JSON.parse(cached) : [];
@@ -1355,6 +1377,17 @@ export async function savePhoneToRegistry(phone: string, uid: string): Promise<v
       localStorage.setItem('maalto_registered_phones', JSON.stringify(list));
     }
   } catch {}
+
+  try {
+    const docRef = doc(db, COLLECTIONS.PHONE_REGISTRY, normalized);
+    await setDoc(docRef, cleanFirestoreData({
+      phone: normalized,
+      uid,
+      registeredAt: new Date().toISOString(),
+    }), { merge: true });
+  } catch (err) {
+    console.warn('Save phone to registry warning:', err);
+  }
 }
 
 /**
@@ -1366,8 +1399,11 @@ export async function getUidByPhone(phone: string): Promise<string | null> {
 
   try {
     const docRef = doc(db, COLLECTIONS.PHONE_REGISTRY, normalized);
-    const snap = await getDoc(docRef);
-    if (snap.exists()) {
+    const snap = await Promise.race([
+      getDoc(docRef),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500))
+    ]);
+    if (snap && snap.exists()) {
       const data = snap.data();
       return (data?.uid as string) || null;
     }

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useAuth } from '../context/AuthContext.tsx';
+import { useAuth, isDistrictMissing } from '../context/AuthContext.tsx';
 import { Modal } from '../design-system/components/Modal.tsx';
 import { Button } from '../design-system/components/Button.tsx';
 import { Input } from '../design-system/components/Input.tsx';
@@ -20,6 +20,7 @@ import {
   ArrowRight,
   Mail,
   HelpCircle,
+  Loader2,
 } from 'lucide-react';
 import {
   IRANIAN_CITIES,
@@ -32,20 +33,68 @@ import {
   isValidIranianMobile,
 } from '../utils/phoneUtils.ts';
 
-export const AuthModal: React.FC = () => {
+const GoogleIcon: React.FC<{ size?: number; className?: string }> = ({
+  size = 18,
+  className = '',
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    aria-hidden="true"
+    className={`shrink-0 ${className}`}
+  >
+    <path
+      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+      fill="#4285F4"
+    />
+    <path
+      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+      fill="#34A853"
+    />
+    <path
+      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+      fill="#FBBC05"
+    />
+    <path
+      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+      fill="#EA4335"
+    />
+  </svg>
+);
+
+export interface AuthPanelContentProps {
+  onDismiss?: () => void;
+  onAuthenticated?: () => void;
+  dismissLabel?: string;
+  showProtectedPrompt?: boolean;
+  onModeChange?: (mode: 'login' | 'register' | 'forgot-password') => void;
+}
+
+export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
+  onDismiss,
+  onAuthenticated,
+  dismissLabel = 'انصراف و ادامه مرور آزادانه اقلام (کاربر مهمان)',
+  showProtectedPrompt = true,
+  onModeChange,
+}) => {
   const {
     currentUser,
     userProfile,
-    isAuthModalOpen,
     closeAuthModal,
     authPrompt,
+    signInWithGoogle,
     loginWithPhone,
     registerWithPhone,
     sendPasswordReset,
     updateUserProfileData,
+    completePendingAuth,
     signOut,
     loading,
   } = useAuth();
+
+  const handleDismiss = onDismiss || closeAuthModal;
 
   // Mode: 'login' | 'register' | 'forgot-password'
   const [authMode, setAuthMode] = useState<'login' | 'register' | 'forgot-password'>('login');
@@ -83,13 +132,19 @@ export const AuthModal: React.FC = () => {
   const [resetSuccess, setResetSuccess] = useState<string | null>(null);
   const [isSendingReset, setIsSendingReset] = useState(false);
 
-  // General Auth error message
+  // General Auth & Google state
   const [authError, setAuthError] = useState<string | null>(null);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
-  // Profile completion state (if logged in without district)
+  // Profile completion state (if logged in without district, e.g., new Google user)
   const [needsDistrictCompletion, setNeedsDistrictCompletion] = useState(false);
   const [missingDistrictCity, setMissingDistrictCity] = useState(DEFAULT_CITY);
   const [missingDistrictVal, setMissingDistrictVal] = useState(DEFAULT_DISTRICT);
+  const [isOtherCompletionDistrict, setIsOtherCompletionDistrict] = useState(false);
+  const [customCompletionDistrict, setCustomCompletionDistrict] = useState('');
+  const [completionError, setCompletionError] = useState<string | null>(null);
+  const [isSavingDistrict, setIsSavingDistrict] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
   // Update district dropdown when registration city changes
   useEffect(() => {
@@ -102,22 +157,67 @@ export const AuthModal: React.FC = () => {
 
   // Check if current user profile is missing district
   useEffect(() => {
-    if (userProfile && (!userProfile.district || userProfile.district.trim() === '')) {
+    if (userProfile && isDistrictMissing(userProfile.district)) {
       setNeedsDistrictCompletion(true);
-      setMissingDistrictCity(userProfile.city || DEFAULT_CITY);
+      const nextCity = userProfile.city || DEFAULT_CITY;
+      setMissingDistrictCity(nextCity);
+      const dists = getDistrictsForCity(nextCity);
+      setMissingDistrictVal(dists[0] || DEFAULT_DISTRICT);
+      setIsOtherCompletionDistrict(false);
+      setCustomCompletionDistrict('');
+      setCompletionError(null);
     } else {
       setNeedsDistrictCompletion(false);
     }
   }, [userProfile]);
 
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [userProfile?.avatarUrl]);
+
   // Clear errors when switching tabs
   const switchMode = (mode: 'login' | 'register' | 'forgot-password') => {
     setAuthMode(mode);
+    onModeChange?.(mode);
     setAuthError(null);
     setLoginErrors({});
     setRegErrors({});
     setResetError(null);
     setResetSuccess(null);
+  };
+
+  /**
+   * Handle One-Tap Google Sign-In / Sign-Up
+   */
+  const handleGoogleAuth = async () => {
+    setAuthError(null);
+    setLoginErrors({});
+    setRegErrors({});
+    setIsGoogleLoading(true);
+
+    try {
+      const profile = await signInWithGoogle();
+      if (profile && !isDistrictMissing(profile.district)) {
+        onAuthenticated?.();
+      }
+    } catch (err: any) {
+      const code = err?.code;
+      if (code === 'auth/popup-closed-by-user') {
+        setAuthError('پنجره ورود گوگل بسته شد. در صورت تمایل دوباره تلاش کنید.');
+      } else if (code === 'auth/popup-blocked') {
+        setAuthError('پنجره ورود گوگل توسط مرورگر مسدود شد. لطفاً اجازه باز شدن پنجره را بدهید.');
+      } else if (code === 'auth/network-request-failed') {
+        setAuthError('خطا در اتصال اینترنت. لطفاً اتصال خود را بررسی کرده و دوباره تلاش کنید.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setAuthError('دامنه فعلی برای ورود گوگل در تنظیمات احراز هویت مجاز نشده است.');
+      } else if (code === 'auth/account-exists-with-different-credential') {
+        setAuthError('حسابی با این ایمیل از طریق روش دیگری ثبت شده است.');
+      } else {
+        setAuthError(err?.message || 'خطا در اتصال به حساب گوگل. لطفاً دوباره امتحان کنید.');
+      }
+    } finally {
+      setIsGoogleLoading(false);
+    }
   };
 
   /**
@@ -151,6 +251,7 @@ export const AuthModal: React.FC = () => {
 
     try {
       await loginWithPhone(trimmedInput, loginPassword);
+      onAuthenticated?.();
     } catch (err: any) {
       setAuthError(err?.message || 'خطا در ورود به حساب کاربری. لطفاً دوباره امتحان کنید.');
     }
@@ -224,6 +325,7 @@ export const AuthModal: React.FC = () => {
         bio: regBio.trim() || undefined,
         email: regEmail.trim() || undefined,
       });
+      onAuthenticated?.();
     } catch (err: any) {
       setAuthError(err?.message || 'مشکلی در ثبت‌نام پیش آمد. لطفاً دوباره بررسی کنید.');
     }
@@ -256,20 +358,33 @@ export const AuthModal: React.FC = () => {
   };
 
   /**
-   * Handle Missing District Update
+   * Handle Missing District Update (Post-Google Registration Step)
    */
   const handleSaveMissingDistrict = async () => {
-    if (!missingDistrictVal.trim()) {
+    const finalDistrict = isOtherCompletionDistrict
+      ? customCompletionDistrict.trim()
+      : missingDistrictVal.trim();
+
+    if (!finalDistrict || finalDistrict.length < 2) {
+      setCompletionError('لطفاً نام محله سکونت خود را انتخاب یا وارد فرمایید (حداقل ۲ حرف).');
       return;
     }
+
+    setCompletionError(null);
+    setIsSavingDistrict(true);
     try {
       await updateUserProfileData({
         city: missingDistrictCity,
-        district: missingDistrictVal.trim(),
+        district: finalDistrict,
       });
       setNeedsDistrictCompletion(false);
+      completePendingAuth();
+      onAuthenticated?.();
     } catch (err) {
       console.error('Failed to update district:', err);
+      setCompletionError('ذخیره شهر و محله با خطا مواجه شد. لطفاً دوباره امتحان کنید.');
+    } finally {
+      setIsSavingDistrict(false);
     }
   };
 
@@ -284,37 +399,9 @@ export const AuthModal: React.FC = () => {
   const completionDistricts = getDistrictsForCity(missingDistrictCity);
 
   return (
-    <Modal
-      isOpen={isAuthModalOpen}
-      onClose={closeAuthModal}
-      maxWidth="md"
-      title={
-        <div className="flex items-center gap-3 text-start">
-          <div className="w-10 h-10 rounded-2xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shadow-xs shrink-0">
-            <HeartHandshake size={22} />
-          </div>
-          <div className="flex flex-col">
-            <h2 className="text-base font-bold text-[#0F172A]">
-              {authMode === 'forgot-password'
-                ? 'بازیابی رمز عبور'
-                : authMode === 'register'
-                ? 'ثبت‌نام کاربر جدید در مالتو'
-                : promptConfig.title || 'ورود به حساب کاربری مالتو'}
-            </h2>
-            <p className="text-[11px] text-[#64748B]">
-              {authMode === 'forgot-password'
-                ? 'راهنمای دسترسی به حساب کاربری'
-                : authMode === 'register'
-                ? 'اهدای رایگان و بدون قیمت برای هم‌محله‌ای‌ها'
-                : promptConfig.description || 'شبکه اهدای ۱۰۰٪ رایگان کالا بین همسایگان'}
-            </p>
-          </div>
-        </div>
-      }
-    >
       <div className="flex flex-col text-start">
         {/* Context badge if triggered by a protected action */}
-        {promptConfig.actionType && promptConfig.actionType !== 'general' && (
+        {showProtectedPrompt && promptConfig.actionType && promptConfig.actionType !== 'general' && (
           <div className="mb-4 p-3 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] text-xs text-[#1E40AF] flex items-start gap-2">
             <ShieldCheck size={16} className="text-[#2563EB] shrink-0 mt-0.5" />
             <div className="leading-relaxed">
@@ -351,22 +438,35 @@ export const AuthModal: React.FC = () => {
         {userProfile || currentUser ? (
           <div className="flex flex-col gap-4">
             <div className="p-4 bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-[#2563EB] text-white font-bold flex items-center justify-center text-base shadow-xs">
-                  {userProfile?.displayName ? userProfile.displayName.charAt(0) : 'م'}
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
-                    <span>{userProfile?.displayName || 'کاربر مالتو'}</span>
-                    <span className="text-[10px] text-[#16A34A] bg-[#DCFCE7] px-2 py-0.5 rounded-full font-medium">
+              <div className="flex items-center gap-3 min-w-0">
+                {userProfile?.avatarUrl && !avatarFailed ? (
+                  <img
+                    src={userProfile.avatarUrl}
+                    alt={userProfile.displayName || 'تصویر کاربر'}
+                    referrerPolicy="no-referrer"
+                    onError={() => setAvatarFailed(true)}
+                    className="w-12 h-12 rounded-2xl object-cover border border-[#E2E8F0] shrink-0 shadow-xs"
+                  />
+                ) : (
+                  <div className="w-12 h-12 rounded-2xl bg-[#2563EB] text-white font-bold flex items-center justify-center text-base shrink-0 shadow-xs">
+                    {userProfile?.displayName ? userProfile.displayName.charAt(0) : 'م'}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <h4 className="text-sm font-bold text-[#0F172A] flex items-center gap-1.5 flex-wrap">
+                    <span className="truncate">{userProfile?.displayName || 'کاربر مالتو'}</span>
+                    <span className="text-[10px] text-[#16A34A] bg-[#DCFCE7] px-2 py-0.5 rounded-full font-medium shrink-0">
                       متصل
                     </span>
                   </h4>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-[#64748B]">
                     <span className="flex items-center gap-1">
-                      <MapPin size={13} className="text-[#2563EB]" />
+                      <MapPin size={13} className="text-[#2563EB] shrink-0" />
                       <span>
-                        {userProfile?.city || 'تهران'} / {userProfile?.district || 'شهرک غرب'}
+                        {userProfile?.city || 'تهران'} /{' '}
+                        {isDistrictMissing(userProfile?.district)
+                          ? 'محله انتخاب‌نشده'
+                          : userProfile?.district}
                       </span>
                     </span>
                     {userProfile?.phoneNumber && (
@@ -375,84 +475,148 @@ export const AuthModal: React.FC = () => {
                         <span>{userProfile.phoneNumber}</span>
                       </span>
                     )}
+                    {!userProfile?.phoneNumber && userProfile?.email && (
+                      <span className="flex items-center gap-1 truncate max-w-[190px]" dir="ltr">
+                        <Mail size={12} className="text-[#64748B] shrink-0" />
+                        <span className="truncate">{userProfile.email}</span>
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Prompt to complete required district if missing */}
-            {needsDistrictCompletion && (
-              <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-col gap-2.5">
+            {/* Prompt to complete required city & district if missing (e.g. post-Google sign-up) */}
+            {needsDistrictCompletion ? (
+              <div className="p-4 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] text-xs text-[#1E3A8A] flex flex-col gap-3">
                 <div className="flex items-start gap-2">
-                  <AlertCircle size={16} className="text-amber-600 shrink-0 mt-0.5" />
-                  <div>
-                    <strong>محله سکونت شما ثبت نشده است!</strong> برای هماهنگی صحیح تحویل رایگان کالا، انتخاب محله الزامی است:
+                  <MapPin size={17} className="text-[#2563EB] shrink-0 mt-0.5" />
+                  <div className="leading-relaxed">
+                    <strong className="block text-[#0F172A] mb-0.5">
+                      مرحله پایانی: انتخاب شهر و محله شما
+                    </strong>
+                    <span>
+                      حساب گوگل شما با موفقیت متصل شد! برای نمایش هدایای رایگان اطراف و هماهنگی با همسایگان، شهر و محله خود را انتخاب کنید:
+                    </span>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-2 mt-1">
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
-                    <label className="text-[11px] font-semibold text-amber-950 block mb-1">
-                      شهر:
+                    <label className="text-[11px] font-semibold text-[#0F172A] block mb-1">
+                      شهر: <span className="text-red-500">*</span>
                     </label>
-                    <select
-                      value={missingDistrictCity}
-                      onChange={(e) => {
-                        setMissingDistrictCity(e.target.value);
-                        const dists = getDistrictsForCity(e.target.value);
-                        if (dists.length > 0) setMissingDistrictVal(dists[0]);
-                      }}
-                      className="w-full h-9 px-2 rounded-xl bg-white border border-amber-300 text-xs"
-                    >
-                      {IRANIAN_CITIES.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="relative">
+                      <select
+                        value={missingDistrictCity}
+                        onChange={(e) => {
+                          setMissingDistrictCity(e.target.value);
+                          const dists = getDistrictsForCity(e.target.value);
+                          if (dists.length > 0) setMissingDistrictVal(dists[0]);
+                          setIsOtherCompletionDistrict(false);
+                          setCompletionError(null);
+                        }}
+                        className="w-full h-10 px-3 pr-8 rounded-xl bg-white border border-[#CBD5E1] text-xs text-[#0F172A] focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 cursor-pointer"
+                      >
+                        {IRANIAN_CITIES.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                      <Building2
+                        size={15}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#94A3B8] pointer-events-none"
+                      />
+                    </div>
                   </div>
+
                   <div>
-                    <label className="text-[11px] font-semibold text-amber-950 block mb-1">
-                      محله (الزامی): *
-                    </label>
-                    <select
-                      value={missingDistrictVal}
-                      onChange={(e) => setMissingDistrictVal(e.target.value)}
-                      className="w-full h-9 px-2 rounded-xl bg-white border border-amber-300 text-xs"
-                    >
-                      {completionDistricts.map((d) => (
-                        <option key={d} value={d}>
-                          {d}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[11px] font-semibold text-[#0F172A]">
+                        محله: <span className="text-red-500">*</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsOtherCompletionDistrict(!isOtherCompletionDistrict);
+                          setCompletionError(null);
+                        }}
+                        className="text-[10px] text-[#2563EB] hover:underline cursor-pointer"
+                      >
+                        {isOtherCompletionDistrict ? 'انتخاب از لیست' : 'محله دیگر؟'}
+                      </button>
+                    </div>
+
+                    {isOtherCompletionDistrict ? (
+                      <Input
+                        value={customCompletionDistrict}
+                        onChange={(e) => {
+                          setCustomCompletionDistrict(e.target.value);
+                          if (completionError) setCompletionError(null);
+                        }}
+                        placeholder="نام محله خود را بنویسید..."
+                        className="h-10 text-xs bg-white"
+                      />
+                    ) : (
+                      <div className="relative">
+                        <select
+                          value={missingDistrictVal}
+                          onChange={(e) => {
+                            setMissingDistrictVal(e.target.value);
+                            if (completionError) setCompletionError(null);
+                          }}
+                          className="w-full h-10 px-3 pr-8 rounded-xl bg-white border border-[#CBD5E1] text-xs text-[#0F172A] focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 cursor-pointer"
+                        >
+                          {completionDistricts.map((d) => (
+                            <option key={d} value={d}>
+                              {d}
+                            </option>
+                          ))}
+                        </select>
+                        <MapPin
+                          size={15}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#2563EB] pointer-events-none"
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
+
+                {completionError && (
+                  <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-[11px] flex items-start gap-1.5">
+                    <AlertCircle size={14} className="shrink-0 mt-0.5" />
+                    <span>{completionError}</span>
+                  </div>
+                )}
+
                 <Button
                   variant="primary"
-                  size="sm"
+                  size="md"
+                  disabled={isSavingDistrict}
                   onClick={handleSaveMissingDistrict}
-                  className="w-full mt-1"
+                  className="w-full font-bold shadow-md shadow-[#2563EB]/20 cursor-pointer"
                 >
-                  ذخیره و تایید محله
+                  {isSavingDistrict ? 'در حال ذخیره...' : 'ذخیره شهر و محله و ورود به مالتو'}
                 </Button>
               </div>
-            )}
-
-            <div className="p-3.5 rounded-2xl bg-[#F0FDF4] border border-[#BBF7D0] text-xs text-[#166534] flex items-start gap-2">
-              <CheckCircle2 size={16} className="shrink-0 mt-0.5" />
-              <div>
-                <strong>شما عضو فعال مالتو هستید.</strong> اکنون می‌توانید بدون محدودیت کالا ثبت کنید، درخواست دریافت ارسال کنید و با هم‌محله‌ای‌ها هماهنگ شوید.
+            ) : (
+              <div className="p-3.5 rounded-2xl bg-[#F0FDF4] border border-[#BBF7D0] text-xs text-[#166534] flex items-start gap-2">
+                <CheckCircle2 size={16} className="shrink-0 mt-0.5" />
+                <div>
+                  <strong>شما عضو فعال مالتو هستید.</strong> اکنون می‌توانید بدون محدودیت کالا ثبت کنید، درخواست دریافت ارسال کنید و با هم‌محله‌ای‌ها هماهنگ شوید.
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="flex items-center justify-between pt-2 border-t border-[#E2E8F0] gap-3">
               <Button
                 variant="outline"
                 size="sm"
-                onClick={closeAuthModal}
+                onClick={handleDismiss}
                 className="flex-1"
               >
-                بازگشت به برنامه
+                {needsDistrictCompletion ? 'بعداً انتخاب می‌کنم' : 'بازگشت به برنامه'}
               </Button>
               <Button
                 variant="danger"
@@ -501,10 +665,36 @@ export const AuthModal: React.FC = () => {
             )}
 
             {/* ------------------------------------------------------------------ */}
-            {/* TAB 1: LOGIN (PHONE + PASSWORD) */}
+            {/* TAB 1: LOGIN (GOOGLE ONE-TAP + PHONE + PASSWORD) */}
             {/* ------------------------------------------------------------------ */}
             {authMode === 'login' && (
               <div className="flex flex-col gap-3.5">
+                {/* Google Sign-In Button at Top */}
+                <button
+                  type="button"
+                  onClick={handleGoogleAuth}
+                  disabled={loading || isGoogleLoading}
+                  className="w-full min-h-[44px] h-11 px-4 rounded-xl bg-white hover:bg-[#F8FAFC] active:scale-[0.98] border border-[#E2E8F0] hover:border-[#CBD5E1] text-[#0F172A] text-xs sm:text-[13px] font-semibold flex items-center justify-center gap-2.5 shadow-2xs transition-all duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/30 whitespace-nowrap"
+                >
+                  {isGoogleLoading ? (
+                    <Loader2 size={17} className="animate-spin text-[#2563EB] shrink-0" />
+                  ) : (
+                    <GoogleIcon size={18} />
+                  )}
+                  <span>
+                    {isGoogleLoading ? 'در حال اتصال به گوگل...' : 'ورود با حساب گوگل'}
+                  </span>
+                </button>
+
+                {/* Hairline Divider */}
+                <div className="relative flex items-center">
+                  <div className="flex-grow border-t border-[#E2E8F0]" />
+                  <span className="shrink-0 mx-3 text-[11px] font-medium text-[#64748B]">
+                    یا ورود با شماره موبایل
+                  </span>
+                  <div className="flex-grow border-t border-[#E2E8F0]" />
+                </div>
+
                 {/* Phone + Password Login Form */}
                 <form onSubmit={handleLoginSubmit} className="flex flex-col gap-3">
                   <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl flex flex-col gap-3">
@@ -607,11 +797,38 @@ export const AuthModal: React.FC = () => {
             )}
 
             {/* ------------------------------------------------------------------ */}
-            {/* TAB 2: REGISTRATION (NAME, PHONE, CITY, DISTRICT, PASSWORD, CONFIRM) */}
+            {/* TAB 2: REGISTRATION (GOOGLE + NAME, PHONE, CITY, DISTRICT, PASSWORD) */}
             {/* ------------------------------------------------------------------ */}
             {authMode === 'register' && (
-              <form onSubmit={handleRegisterSubmit} className="flex flex-col gap-3">
-                <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl flex flex-col gap-3">
+              <div className="flex flex-col gap-3.5">
+                {/* Google Sign-Up Button at Top */}
+                <button
+                  type="button"
+                  onClick={handleGoogleAuth}
+                  disabled={loading || isGoogleLoading}
+                  className="w-full min-h-[44px] h-11 px-4 rounded-xl bg-white hover:bg-[#F8FAFC] active:scale-[0.98] border border-[#E2E8F0] hover:border-[#CBD5E1] text-[#0F172A] text-xs sm:text-[13px] font-semibold flex items-center justify-center gap-2.5 shadow-2xs transition-all duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/30 whitespace-nowrap"
+                >
+                  {isGoogleLoading ? (
+                    <Loader2 size={17} className="animate-spin text-[#2563EB] shrink-0" />
+                  ) : (
+                    <GoogleIcon size={18} />
+                  )}
+                  <span>
+                    {isGoogleLoading ? 'در حال اتصال به گوگل...' : 'ثبت‌نام سریع با گوگل'}
+                  </span>
+                </button>
+
+                {/* Hairline Divider */}
+                <div className="relative flex items-center">
+                  <div className="flex-grow border-t border-[#E2E8F0]" />
+                  <span className="shrink-0 mx-3 text-[11px] font-medium text-[#64748B]">
+                    یا ثبت‌نام با شماره موبایل
+                  </span>
+                  <div className="flex-grow border-t border-[#E2E8F0]" />
+                </div>
+
+                <form onSubmit={handleRegisterSubmit} className="flex flex-col gap-3">
+                  <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl flex flex-col gap-3">
                   {/* Full Name */}
                   <div>
                     <label className="text-xs font-semibold text-[#0F172A] block mb-1">
@@ -845,30 +1062,31 @@ export const AuthModal: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Submit button */}
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="md"
-                  disabled={loading}
-                  startIcon={<UserPlus size={16} />}
-                  className="w-full font-bold shadow-md shadow-[#2563EB]/20 cursor-pointer"
-                >
-                  {loading ? 'در حال ثبت‌نام...' : 'تکمیل ثبت‌نام و عضویت در مالتو'}
-                </Button>
-
-                {/* Bottom Switcher to Login */}
-                <div className="text-center pt-2 border-t border-[#F1F5F9] text-xs text-[#64748B]">
-                  <span>قبلاً در مالتو حساب داشته‌اید؟ </span>
-                  <button
-                    type="button"
-                    onClick={() => switchMode('login')}
-                    className="text-[#2563EB] font-bold hover:underline cursor-pointer"
+                  {/* Submit button */}
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="md"
+                    disabled={loading || isGoogleLoading}
+                    startIcon={<UserPlus size={16} />}
+                    className="w-full font-bold shadow-md shadow-[#2563EB]/20 cursor-pointer"
                   >
-                    ورود به حساب
-                  </button>
-                </div>
-              </form>
+                    {loading ? 'در حال ثبت‌نام...' : 'تکمیل ثبت‌نام و عضویت در مالتو'}
+                  </Button>
+
+                  {/* Bottom Switcher to Login */}
+                  <div className="text-center pt-2 border-t border-[#F1F5F9] text-xs text-[#64748B]">
+                    <span>قبلاً در مالتو حساب داشته‌اید؟ </span>
+                    <button
+                      type="button"
+                      onClick={() => switchMode('login')}
+                      className="text-[#2563EB] font-bold hover:underline cursor-pointer"
+                    >
+                      ورود به حساب
+                    </button>
+                  </div>
+                </form>
+              </div>
             )}
 
             {/* ------------------------------------------------------------------ */}
@@ -968,15 +1186,59 @@ export const AuthModal: React.FC = () => {
             <div className="pt-2 border-t border-[#F1F5F9] text-center">
               <button
                 type="button"
-                onClick={closeAuthModal}
+                onClick={handleDismiss}
                 className="text-xs text-[#64748B] hover:text-[#0F172A] font-medium underline underline-offset-4 cursor-pointer"
               >
-                انصراف و ادامه مرور آزادانه اقلام (کاربر مهمان)
+                {dismissLabel}
               </button>
             </div>
           </div>
         )}
       </div>
+  );
+};
+
+export const AuthModal: React.FC = () => {
+  const { isAuthModalOpen, closeAuthModal, authPrompt } = useAuth();
+  const [headerMode, setHeaderMode] = useState<'login' | 'register' | 'forgot-password'>('login');
+
+  const promptConfig = authPrompt || {
+    isOpen: false,
+    title: 'حساب کاربری مالتو',
+    description: 'پلتفرم ۱۰۰٪ رایگان اهدای کالا بدون قیمت و خرید/فروش',
+    actionType: 'general',
+  };
+
+  return (
+    <Modal
+      isOpen={isAuthModalOpen}
+      onClose={closeAuthModal}
+      maxWidth="md"
+      title={
+        <div className="flex items-center gap-3 text-start">
+          <div className="w-10 h-10 rounded-2xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shadow-xs shrink-0">
+            <HeartHandshake size={22} />
+          </div>
+          <div className="flex flex-col">
+            <h2 className="text-base font-bold text-[#0F172A]">
+              {headerMode === 'forgot-password'
+                ? 'بازیابی رمز عبور'
+                : headerMode === 'register'
+                ? 'ثبت‌نام کاربر جدید در مالتو'
+                : promptConfig.title || 'ورود به حساب کاربری مالتو'}
+            </h2>
+            <p className="text-[11px] text-[#64748B]">
+              {headerMode === 'forgot-password'
+                ? 'راهنمای دسترسی به حساب کاربری'
+                : headerMode === 'register'
+                ? 'اهدای رایگان و بدون قیمت برای هم‌محله‌ای‌ها'
+                : promptConfig.description || 'شبکه اهدای ۱۰۰٪ رایگان کالا بین همسایگان'}
+            </p>
+          </div>
+        </div>
+      }
+    >
+      <AuthPanelContent onModeChange={setHeaderMode} />
     </Modal>
   );
 };

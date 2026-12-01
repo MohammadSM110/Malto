@@ -28,6 +28,11 @@ import {
   isValidIranianMobile,
   phoneToInternalEmail,
 } from '../utils/phoneUtils.ts';
+import {
+  syncNativeAuthSession,
+  restoreNativeAuthSession,
+  clearNativeAuthSession,
+} from '../lib/nativeAndroid.ts';
 
 interface AuthPromptConfig {
   isOpen: boolean;
@@ -56,6 +61,14 @@ export interface RegisterWithPhoneParams {
   email?: string;
 }
 
+export const UNSET_DISTRICT_SENTINEL = 'انتخاب‌نشده';
+
+export function isDistrictMissing(district?: string | null): boolean {
+  if (!district) return true;
+  const trimmed = district.trim();
+  return trimmed === '' || trimmed === UNSET_DISTRICT_SENTINEL || trimmed === 'نامشخص';
+}
+
 interface AuthContextType {
   currentUser: FirebaseUser | null;
   userProfile: UserProfile | null;
@@ -68,6 +81,7 @@ interface AuthContextType {
   sendPasswordReset: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
   updateUserProfileData: (data: Partial<UserProfile>) => Promise<void>;
+  completePendingAuth: () => void;
   isAuthModalOpen: boolean;
   setIsAuthModalOpen: (open: boolean) => void;
   authPrompt: AuthPromptConfig;
@@ -82,6 +96,9 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+// Track if Firebase Email/Password provider is active on this project
+let isEmailPasswordProviderAvailable: boolean | null = null;
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<FirebaseUser | null>(null);
@@ -109,7 +126,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (result && result.user) {
           const fbUser = result.user;
           setCurrentUser(fbUser);
-          let profile = await getUserProfile(fbUser.uid);
+          let profile = await getUserProfile(fbUser.uid).catch(() => null);
           if (!profile) {
             profile = await upsertUserProfile({
               uid: fbUser.uid,
@@ -117,20 +134,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               email: fbUser.email || '',
               avatarUrl: fbUser.photoURL || '',
               city: 'تهران',
-              district: 'شهرک غرب',
+              district: UNSET_DISTRICT_SENTINEL,
+              phoneNumber: '',
               bio: 'عضو جامعه اهدای ۱۰۰٪ رایگان مالتو',
               lastLoginAt: new Date().toISOString(),
               createdAt: new Date().toISOString(),
               donatedCount: 0,
               receivedCount: 0,
             });
+          } else {
+            profile = await upsertUserProfile({
+              ...profile,
+              displayName: profile.displayName || fbUser.displayName || 'کاربر مالتو',
+              email: profile.email || fbUser.email || '',
+              avatarUrl: fbUser.photoURL || profile.avatarUrl || '',
+              lastLoginAt: new Date().toISOString(),
+            });
           }
           setUserProfile(profile);
           try {
+            const profileJson = JSON.stringify(profile);
             localStorage.setItem('maalto_current_uid', profile.uid);
-            localStorage.setItem('maalto_local_user_profile', JSON.stringify(profile));
+            localStorage.setItem('maalto_local_user_profile', profileJson);
+            syncNativeAuthSession(profile.uid, profileJson);
           } catch {}
-          setIsAuthModalOpen(false);
+          if (isDistrictMissing(profile.district)) {
+            setIsAuthModalOpen(true);
+          } else {
+            setIsAuthModalOpen(false);
+          }
         }
       })
       .catch((err) => {
@@ -144,45 +176,61 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         try {
           let profile = await getUserProfile(fbUser.uid);
           if (!profile) {
+            const localCached = localStorage.getItem('maalto_local_user_profile');
+            if (localCached) {
+              try {
+                const parsed = JSON.parse(localCached);
+                if (parsed.uid === fbUser.uid && parsed.displayName) {
+                  profile = parsed;
+                }
+              } catch {}
+            }
+          }
+          if (!profile) {
             profile = await upsertUserProfile({
               uid: fbUser.uid,
               displayName: fbUser.displayName || 'کاربر مالتو',
               email: fbUser.email || '',
               avatarUrl: fbUser.photoURL || '',
               city: 'تهران',
-              district: 'شهرک غرب',
+              district: UNSET_DISTRICT_SENTINEL,
               bio: 'عضو جامعه اهدای رایگان و بدون قیمت مالتو',
-              phoneNumber: '۰۹۱۲۳۴۵۶۷۸۹',
+              phoneNumber: '',
               lastLoginAt: new Date().toISOString(),
               donatedCount: 0,
               receivedCount: 0,
               createdAt: new Date().toISOString(),
             });
           } else {
-            // Update lastLoginAt
+            // Preserve saved profile fields and refresh login timestamp/avatar
             profile = await upsertUserProfile({
               ...profile,
+              email: profile.email || fbUser.email || '',
+              avatarUrl: fbUser.photoURL || profile.avatarUrl || '',
               lastLoginAt: new Date().toISOString(),
             });
           }
           setUserProfile(profile);
           try {
+            const profileJson = JSON.stringify(profile);
             localStorage.setItem('maalto_current_uid', profile.uid);
-            localStorage.setItem('maalto_local_user_profile', JSON.stringify(profile));
+            localStorage.setItem('maalto_local_user_profile', profileJson);
+            syncNativeAuthSession(profile.uid, profileJson);
           } catch {}
 
-          // Seed catalog on initial run
-          seedInitialDataIfEmpty(fbUser.uid);
+          // Non-blocking catalog seed check
+          seedInitialDataIfEmpty(fbUser.uid).catch(console.warn);
         } catch (err) {
           console.warn('Profile sync notice:', err);
           const fallbackProfile: UserProfile = {
             uid: fbUser.uid,
             displayName: fbUser.displayName || 'کاربر مالتو',
             email: fbUser.email || '',
+            avatarUrl: fbUser.photoURL || '',
             city: 'تهران',
-            district: 'شهرک غرب',
+            district: UNSET_DISTRICT_SENTINEL,
             bio: 'عضو جامعه اهدای رایگان مالتو',
-            phoneNumber: '۰۹۱۲۳۴۵۶۷۸۹',
+            phoneNumber: '',
             lastLoginAt: new Date().toISOString(),
             donatedCount: 0,
             receivedCount: 0,
@@ -195,35 +243,67 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           } catch {}
         }
       } else {
-        // If not in Firebase Auth session, restore returning user session from Firestore / localStorage
+        // If not in Firebase Auth session, restore returning user session from Firestore / localStorage / native Preferences
         try {
-          const cachedUid = localStorage.getItem('maalto_current_uid');
-          const cachedProfileStr = localStorage.getItem('maalto_local_user_profile');
+          let cachedUid = localStorage.getItem('maalto_current_uid');
+          let cachedProfileStr = localStorage.getItem('maalto_local_user_profile');
+
+          if (!cachedUid && !cachedProfileStr) {
+            const nativeSession = await restoreNativeAuthSession();
+            if (nativeSession.uid) {
+              cachedUid = nativeSession.uid;
+              try {
+                localStorage.setItem('maalto_current_uid', nativeSession.uid);
+              } catch {}
+            }
+            if (nativeSession.profileJson) {
+              cachedProfileStr = nativeSession.profileJson;
+              try {
+                localStorage.setItem('maalto_local_user_profile', nativeSession.profileJson);
+              } catch {}
+            }
+          }
+
+          let parsedCachedProfile: UserProfile | null = null;
+          if (cachedProfileStr) {
+            try {
+              const parsed = JSON.parse(cachedProfileStr);
+              if (parsed && parsed.displayName) {
+                parsedCachedProfile = parsed;
+              }
+            } catch {}
+          }
 
           if (cachedUid) {
-            const remoteProfile = await getUserProfile(cachedUid);
+            let remoteProfile: UserProfile | null = null;
+            try {
+              remoteProfile = await getUserProfile(cachedUid);
+            } catch (networkErr) {
+              console.warn('Offline or network fallback for cached profile:', networkErr);
+            }
+
             if (remoteProfile) {
               setUserProfile(remoteProfile);
-            } else if (cachedProfileStr) {
-              setUserProfile(JSON.parse(cachedProfileStr));
+              try {
+                const json = JSON.stringify(remoteProfile);
+                localStorage.setItem('maalto_local_user_profile', json);
+                syncNativeAuthSession(remoteProfile.uid, json);
+              } catch {}
+            } else if (parsedCachedProfile) {
+              setUserProfile(parsedCachedProfile);
             } else {
               setUserProfile(null);
             }
-          } else if (cachedProfileStr) {
-            const parsed = JSON.parse(cachedProfileStr);
-            if (parsed && parsed.displayName) {
-              setUserProfile(parsed);
-            } else {
-              setUserProfile(null);
-            }
+          } else if (parsedCachedProfile) {
+            setUserProfile(parsedCachedProfile);
           } else {
             setUserProfile(null);
           }
         } catch (e) {
           setUserProfile(null);
         }
-        // Also check if catalog needs initial seeding
-        seedInitialDataIfEmpty();
+        // Also check if catalog needs initial seeding (non-blocking)
+        seedInitialDataIfEmpty().catch(console.warn);
       }
       setLoading(false);
     });
@@ -319,28 +399,51 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!fbUser) return null;
       setCurrentUser(fbUser);
 
-      // Create or update user profile
-      const profile = await upsertUserProfile({
-        uid: fbUser.uid,
-        displayName: fbUser.displayName || 'کاربر مالتو',
-        email: fbUser.email || '',
-        avatarUrl: fbUser.photoURL || '',
-        city: 'تهران',
-        district: 'شهرک غرب',
-        bio: 'عضو جامعه اهدای ۱۰۰٪ رایگان مالتو',
-        lastLoginAt: new Date().toISOString(),
-        createdAt: new Date().toISOString(),
-        donatedCount: 0,
-        receivedCount: 0,
-      });
+      // Check existing Firestore profile first so returning users keep their saved location & stats
+      let existingProfile: UserProfile | null = null;
+      try {
+        existingProfile = await getUserProfile(fbUser.uid);
+      } catch (fetchErr) {
+        console.warn('Google profile lookup notice:', fetchErr);
+      }
+
+      const nowIso = new Date().toISOString();
+      const profile = existingProfile
+        ? await upsertUserProfile({
+            ...existingProfile,
+            displayName: existingProfile.displayName || fbUser.displayName || 'کاربر مالتو',
+            email: existingProfile.email || fbUser.email || '',
+            avatarUrl: fbUser.photoURL || existingProfile.avatarUrl || '',
+            lastLoginAt: nowIso,
+          })
+        : await upsertUserProfile({
+            uid: fbUser.uid,
+            displayName: fbUser.displayName || 'کاربر مالتو',
+            email: fbUser.email || '',
+            avatarUrl: fbUser.photoURL || '',
+            city: 'تهران',
+            district: UNSET_DISTRICT_SENTINEL,
+            phoneNumber: '',
+            bio: 'عضو جامعه اهدای ۱۰۰٪ رایگان مالتو',
+            lastLoginAt: nowIso,
+            createdAt: nowIso,
+            donatedCount: 0,
+            receivedCount: 0,
+          });
 
       setUserProfile(profile);
       try {
+        const profileJson = JSON.stringify(profile);
         localStorage.setItem('maalto_current_uid', profile.uid);
-        localStorage.setItem('maalto_local_user_profile', JSON.stringify(profile));
+        localStorage.setItem('maalto_local_user_profile', profileJson);
+        syncNativeAuthSession(profile.uid, profileJson);
       } catch {}
 
-      onLoginSuccess();
+      // If district is already selected, complete login immediately;
+      // otherwise keep panel open for post-login city & neighborhood selection.
+      if (!isDistrictMissing(profile.district)) {
+        onLoginSuccess();
+      }
       return profile;
     } catch (error: any) {
       console.error('Google Sign In error:', error);
@@ -371,26 +474,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       let fbUser: FirebaseUser | null = null;
       let authenticatedProfile: UserProfile | null = null;
 
-      // 1. Try Firebase Auth signInWithEmailAndPassword
-      try {
-        const cred = await signInWithEmailAndPassword(auth, emailToUse, password);
-        fbUser = cred.user;
-        setCurrentUser(fbUser);
-      } catch (authErr: any) {
-        console.warn('Firebase Auth signIn notice:', authErr?.code);
-        if (authErr?.code === 'auth/wrong-password') {
-          throw new Error('رمز عبور وارد شده اشتباه است. لطفاً دوباره بررسی فرمایید.');
+      // 1. Try Firebase Auth signInWithEmailAndPassword with fast timeout protection
+      if (isEmailPasswordProviderAvailable !== false) {
+        try {
+          const authPromise = signInWithEmailAndPassword(auth, emailToUse, password);
+          const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 1200));
+          const cred = await Promise.race([authPromise, timeoutPromise]);
+          if (cred && 'user' in cred) {
+            fbUser = cred.user;
+            setCurrentUser(fbUser);
+            isEmailPasswordProviderAvailable = true;
+          }
+        } catch (authErr: any) {
+          if (authErr?.code === 'auth/operation-not-allowed') {
+            isEmailPasswordProviderAvailable = false;
+          } else if (authErr?.code === 'auth/wrong-password') {
+            throw new Error('رمز عبور وارد شده اشتباه است. لطفاً دوباره بررسی فرمایید.');
+          } else if (authErr?.code === 'auth/too-many-requests') {
+            throw new Error('تعداد تلاش‌های ناموفق زیاد بوده است. لطفاً پس از چند دقیقه مجدداً تلاش فرمایید.');
+          } else {
+            console.warn('Firebase Auth signIn notice:', authErr?.code);
+          }
         }
-        if (authErr?.code === 'auth/too-many-requests') {
-          throw new Error('تعداد تلاش‌های ناموفق زیاد بوده است. لطفاً پس از چند دقیقه مجدداً تلاش فرمایید.');
-        }
-        // For auth/operation-not-allowed, auth/invalid-credential, or auth/user-not-found:
-        // Check Firestore database registry for this user
       }
 
       // 2. If signed in via Firebase Auth, retrieve user profile
       if (fbUser) {
-        authenticatedProfile = await getUserProfile(fbUser.uid);
+        try {
+          authenticatedProfile = await getUserProfile(fbUser.uid);
+        } catch (err) {
+          console.warn('Firebase Auth profile fetch notice:', err);
+        }
       }
 
       // 3. Fallback: Lookup user in Firestore directly
@@ -404,20 +518,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         if (candidateUid) {
-          const storedProfile = await getUserProfile(candidateUid);
-          if (storedProfile) {
-            if (storedProfile.accountPassword && storedProfile.accountPassword !== password) {
-              throw new Error('رمز عبور وارد شده اشتباه است. لطفاً دوباره بررسی فرمایید.');
+          try {
+            const storedProfile = await getUserProfile(candidateUid);
+            if (storedProfile) {
+              if (storedProfile.accountPassword && storedProfile.accountPassword !== password) {
+                throw new Error('رمز عبور وارد شده اشتباه است. لطفاً دوباره بررسی فرمایید.');
+              }
+              authenticatedProfile = storedProfile;
             }
-            authenticatedProfile = storedProfile;
+          } catch (err: any) {
+            if (err?.message?.includes('رمز عبور وارد شده اشتباه است')) {
+              throw err;
+            }
+            console.warn('Firestore profile lookup fallback notice:', err);
           }
         }
       }
 
-      // 4. Fallback: Check local profile if offline or returning
+      // 4. Fallback: Check local profile or native session if offline or returning
       if (!authenticatedProfile) {
         try {
-          const cached = localStorage.getItem('maalto_local_user_profile');
+          let cached = localStorage.getItem('maalto_local_user_profile');
+          if (!cached) {
+            const nativeSession = await restoreNativeAuthSession();
+            cached = nativeSession.profileJson;
+          }
           if (cached) {
             const parsed = JSON.parse(cached) as UserProfile;
             const matchesPhone = normalizedPhone && normalizeIranianPhone(parsed.phoneNumber || '') === normalizedPhone;
@@ -429,23 +554,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               authenticatedProfile = parsed;
             }
           }
-        } catch {}
+        } catch (err: any) {
+          if (err?.message?.includes('رمز عبور وارد شده اشتباه است')) {
+            throw err;
+          }
+        }
       }
 
       if (!authenticatedProfile) {
         throw new Error('حساب کاربری با این مشخصات یافت نشد. لطفاً ابتدا ثبت‌نام فرمایید.');
       }
 
-      // Update last login timestamp
-      authenticatedProfile = await upsertUserProfile({
+      // Update last login timestamp in background
+      upsertUserProfile({
         ...authenticatedProfile,
         lastLoginAt: new Date().toISOString(),
-      });
+      }).catch(console.warn);
 
       setUserProfile(authenticatedProfile);
       try {
+        const profileJson = JSON.stringify(authenticatedProfile);
         localStorage.setItem('maalto_current_uid', authenticatedProfile.uid);
-        localStorage.setItem('maalto_local_user_profile', JSON.stringify(authenticatedProfile));
+        localStorage.setItem('maalto_local_user_profile', profileJson);
+        syncNativeAuthSession(authenticatedProfile.uid, profileJson);
       } catch {}
 
       onLoginSuccess();
@@ -469,7 +600,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }: RegisterWithPhoneParams): Promise<UserProfile> => {
     setLoading(true);
     try {
-      // 1. Validation
+      // 1. Instant Synchronous Validation
       if (!displayName || displayName.trim().length < 3) {
         throw new Error('نام و نام خانوادگی الزامی است (حداقل ۳ حرف).');
       }
@@ -491,39 +622,45 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw new Error('رمز عبور باید حداقل ۶ کاراکتر باشد.');
       }
 
-      // 2. Duplicate phone check via phone registry
+      // 2. Fast Duplicate phone check (Local cache first, then Firestore with timeout protection)
       const isAlreadyRegistered = await checkPhoneRegistered(normalizedPhone);
       if (isAlreadyRegistered) {
         throw new Error('حسابی با این شماره موبایل قبلاً در مالتو ثبت شده است. لطفاً وارد حساب خود شوید.');
       }
 
-      // 3. Register user with Firebase Auth or fallback UID
+      // 3. Register user with Firebase Auth or fallback UID (with timeout protection)
       const emailToUse = email && email.includes('@') ? email.trim().toLowerCase() : phoneToInternalEmail(normalizedPhone);
       let fbUser: FirebaseUser | null = null;
       let finalUid = `user_${normalizedPhone}`;
 
-      try {
-        const cred = await createUserWithEmailAndPassword(auth, emailToUse, password);
-        fbUser = cred.user;
-        finalUid = fbUser.uid;
-        await updateProfile(fbUser, { displayName: displayName.trim() });
-      } catch (fbErr: any) {
-        if (fbErr?.code === 'auth/email-already-in-use') {
-          await savePhoneToRegistry(normalizedPhone, 'existing');
-          throw new Error('حسابی با این شماره موبایل یا ایمیل قبلاً در مالتو ثبت شده است. لطفاً وارد حساب خود شوید.');
-        }
-        if (fbErr?.code === 'auth/weak-password') {
-          throw new Error('رمز عبور انتخابی ضعیف است. لطفاً از رمزی با حداقل ۶ کاراکتر استفاده فرمایید.');
-        }
-        if (fbErr?.code === 'auth/operation-not-allowed') {
-          console.info('Firebase Email/Password provider not active; saving user in secure Firestore profile.');
-        } else {
-          console.warn('Firebase Auth user registration warning:', fbErr?.code, fbErr?.message);
+      if (isEmailPasswordProviderAvailable !== false) {
+        try {
+          const authPromise = createUserWithEmailAndPassword(auth, emailToUse, password);
+          const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 1000));
+          const cred = await Promise.race([authPromise, timeoutPromise]);
+          if (cred && 'user' in cred) {
+            fbUser = cred.user;
+            finalUid = fbUser.uid;
+            isEmailPasswordProviderAvailable = true;
+            updateProfile(fbUser, { displayName: displayName.trim() }).catch(console.warn);
+          }
+        } catch (fbErr: any) {
+          if (fbErr?.code === 'auth/operation-not-allowed') {
+            isEmailPasswordProviderAvailable = false;
+            console.info('Firebase Email/Password provider not active; saving user in secure Firestore profile.');
+          } else if (fbErr?.code === 'auth/email-already-in-use') {
+            savePhoneToRegistry(normalizedPhone, 'existing').catch(console.warn);
+            throw new Error('حسابی با این شماره موبایل یا ایمیل قبلاً در مالتو ثبت شده است. لطفاً وارد حساب خود شوید.');
+          } else if (fbErr?.code === 'auth/weak-password') {
+            throw new Error('رمز عبور انتخابی ضعیف است. لطفاً از رمزی با حداقل ۶ کاراکتر استفاده فرمایید.');
+          } else {
+            console.warn('Firebase Auth user registration warning:', fbErr?.code, fbErr?.message);
+          }
         }
       }
 
-      // 4. Save User Profile in Firestore
-      const profile = await upsertUserProfile({
+      // 4. Construct complete User Profile
+      const finalProfile: UserProfile = {
         uid: finalUid,
         displayName: displayName.trim(),
         phoneNumber: normalizedPhone,
@@ -536,22 +673,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         createdAt: new Date().toISOString(),
         donatedCount: 0,
         receivedCount: 0,
-      });
+      };
 
-      // 5. Save phone in registry for instant duplicate checking
-      await savePhoneToRegistry(normalizedPhone, finalUid);
+      // 5. Instantly persist to local storage & native Preferences and update AuthContext state for zero-latency UI
+      try {
+        const finalJson = JSON.stringify(finalProfile);
+        localStorage.setItem('maalto_current_uid', finalUid);
+        localStorage.setItem('maalto_local_user_profile', finalJson);
+        syncNativeAuthSession(finalUid, finalJson);
+      } catch {}
 
       if (fbUser) {
         setCurrentUser(fbUser);
       }
-      setUserProfile(profile);
-      try {
-        localStorage.setItem('maalto_current_uid', finalUid);
-        localStorage.setItem('maalto_local_user_profile', JSON.stringify(profile));
-      } catch {}
+      setUserProfile(finalProfile);
 
+      // 6. Concurrently persist User Profile and Phone Registry in Firestore (parallel execution)
+      await Promise.all([
+        upsertUserProfile(finalProfile),
+        savePhoneToRegistry(normalizedPhone, finalUid),
+      ]);
+
+      // Complete login flow & unblock pending actions
       onLoginSuccess();
-      return profile;
+      return finalProfile;
     } finally {
       setLoading(false);
     }
@@ -605,6 +750,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.removeItem('maalto_local_user_profile');
       localStorage.removeItem('maalto_current_uid');
       sessionStorage.removeItem('maalto_admin_session_active');
+      clearNativeAuthSession();
     } catch {}
     setUserProfile(null);
     setCurrentUser(null);
@@ -618,9 +764,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ...data,
       });
       setUserProfile(updated);
+      try {
+        const profileJson = JSON.stringify(updated);
+        localStorage.setItem('maalto_current_uid', updated.uid);
+        localStorage.setItem('maalto_local_user_profile', profileJson);
+        syncNativeAuthSession(updated.uid, profileJson);
+      } catch {}
     } catch (e) {
       console.error('Update profile error:', e);
     }
+  };
+
+  const completePendingAuth = () => {
+    onLoginSuccess();
   };
 
   return (
@@ -637,6 +793,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sendPasswordReset,
         signOut,
         updateUserProfileData,
+        completePendingAuth,
         isAuthModalOpen,
         setIsAuthModalOpen,
         authPrompt,

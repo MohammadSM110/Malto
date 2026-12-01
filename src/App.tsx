@@ -50,12 +50,22 @@ import { ItemDetailPage } from './components/ItemDetailPage.tsx';
 import { AddItemFlow } from './components/AddItemFlow.tsx';
 import { DonationSuccessPage } from './components/DonationSuccessPage.tsx';
 import { SplashScreen } from './components/SplashScreen.tsx';
+import { AndroidOnboarding } from './components/AndroidOnboarding.tsx';
 import { LandingPage } from './components/LandingPage.tsx';
 import { EXPLORE_ITEMS, ExploreItem } from './data/exploreData.ts';
-import { AuthProvider, useAuth } from './context/AuthContext.tsx';
+import { AuthProvider, useAuth, isDistrictMissing } from './context/AuthContext.tsx';
 import { AuthModal } from './components/AuthModal.tsx';
 import { RequestsManager } from './components/RequestsManager.tsx';
 import { AdminPanel } from './components/admin/AdminPanel.tsx';
+import {
+  isNativeAndroid,
+  hasCompletedAndroidOnboardingSync,
+  verifyAndroidOnboardingCompleted,
+  markAndroidOnboardingCompleted,
+  initAndroidNativeShell,
+  registerAndroidBackHandler,
+} from './lib/nativeAndroid.ts';
+import { getApiUrl } from './lib/api.ts';
 import {
   subscribeItems,
   subscribeNotifications,
@@ -100,7 +110,7 @@ function MaaltoApp({
   initialAction?: 'donate' | null;
   initialItemId?: string | null;
 }) {
-  const { currentUser, userProfile, setIsAuthModalOpen, signOut, updateUserProfileData } = useAuth();
+  const { currentUser, userProfile, isAuthenticated, isAuthModalOpen, setIsAuthModalOpen, signOut, updateUserProfileData } = useAuth();
   // Application & Studio State
   const [viewMode, setViewMode] = useState<'app' | 'tokens'>('app');
   const [dir, setDir] = useState<'rtl' | 'ltr'>('rtl');
@@ -114,6 +124,7 @@ function MaaltoApp({
   const [isDonateModalOpen, setIsDonateModalOpen] = useState(false);
   const [requestToast, setRequestToast] = useState<string | null>(null);
   const [activeTokensTab, setActiveTokensTab] = useState('colors');
+  const [isPopularStackDismissed, setIsPopularStackDismissed] = useState<boolean>(false);
 
   // Real-time Firestore items synced with backend
   const [firestoreItems, setFirestoreItems] = useState<ExploreItem[]>(EXPLORE_ITEMS);
@@ -149,12 +160,92 @@ function MaaltoApp({
     services?: Record<string, string>;
   } | null>(null);
 
+  // Android-only offline connection notice (no effect on Web)
+  const [isAndroidOffline, setIsAndroidOffline] = useState<boolean>(() => {
+    return isNativeAndroid() && typeof navigator !== 'undefined' && navigator.onLine === false;
+  });
+
+  React.useEffect(() => {
+    if (!isNativeAndroid()) return;
+    const handleOnline = () => setIsAndroidOffline(false);
+    const handleOffline = () => setIsAndroidOffline(true);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // Android hardware/gesture back button navigation stack inside MaaltoApp
+  const maaltoBackStateRef = React.useRef({
+    isAuthModalOpen: false,
+    selectedItem: null as DonationFeedItem | null,
+    isDonateModalOpen: false,
+    submittedSuccessItem: null as ExploreItem | null,
+    isAddItemOpen: false,
+    selectedDetailItem: null as ExploreItem | null,
+    mobileTab: 'home' as BottomNavTab,
+  });
+  maaltoBackStateRef.current = {
+    isAuthModalOpen,
+    selectedItem,
+    isDonateModalOpen,
+    submittedSuccessItem,
+    isAddItemOpen,
+    selectedDetailItem,
+    mobileTab,
+  };
+
+  React.useEffect(() => {
+    return registerAndroidBackHandler(() => {
+      const s = maaltoBackStateRef.current;
+      if (s.isAuthModalOpen) {
+        setIsAuthModalOpen(false);
+        return true;
+      }
+      if (s.selectedItem) {
+        setSelectedItem(null);
+        return true;
+      }
+      if (s.isDonateModalOpen) {
+        setIsDonateModalOpen(false);
+        return true;
+      }
+      if (s.submittedSuccessItem) {
+        setSubmittedSuccessItem(null);
+        return true;
+      }
+      if (s.isAddItemOpen) {
+        setIsAddItemOpen(false);
+        return true;
+      }
+      if (s.selectedDetailItem) {
+        setSelectedDetailItem(null);
+        return true;
+      }
+      if (s.mobileTab !== 'home') {
+        setMobileTab('home');
+        return true;
+      }
+      return false;
+    });
+  }, [setIsAuthModalOpen]);
+
   // Frontend -> Backend communication check
   React.useEffect(() => {
-    fetch('/api/health')
-      .then((res) => res.json())
+    fetch(getApiUrl('/api/health'))
+      .then(async (res) => {
+        const contentType = res.headers.get('content-type') || '';
+        if (!res.ok || !contentType.includes('application/json')) {
+          return null;
+        }
+        return res.json();
+      })
       .then((data) => {
-        setBackendHealth(data);
+        if (data) {
+          setBackendHealth(data);
+        }
       })
       .catch((err) => {
         console.warn('Backend /api/health check:', err);
@@ -306,7 +397,7 @@ function MaaltoApp({
     }
   }, [userProfile?.city]);
 
-  const userDistrict = userProfile?.district || 'همه محله‌ها';
+  const userDistrict = !isDistrictMissing(userProfile?.district) ? userProfile!.district : 'همه محله‌ها';
   const userLocationLabel = `${activeCity} • ${userDistrict}`;
 
   // Home Feed items: Prioritizes newest items from the user's city
@@ -544,10 +635,21 @@ function MaaltoApp({
   return (
     <div
       dir={dir}
-      className={`min-h-screen bg-[#F8FAFC] text-[#0F172A] flex flex-col transition-colors duration-200 ${
+      className={`min-h-screen bg-[#F8FAFC] text-[#0F172A] flex flex-col overflow-x-clip transition-colors duration-200 ${
         dir === 'rtl' ? 'font-persian' : 'font-latin'
       }`}
     >
+      {/* Android-only Offline Network Notice */}
+      {isAndroidOffline && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="w-full bg-amber-50 border-b border-amber-200 px-4 py-2 text-center text-xs font-medium text-amber-900"
+        >
+          اتصال اینترنت برقرار نیست — نمایش اطلاعات ذخیره‌شده
+        </div>
+      )}
+
       {/* Floating Action / Feedback Toast */}
       {requestToast && (
         <div className="fixed top-5 inset-inline-end-6 z-50 animate-in fade-in slide-in-from-top-3 duration-300">
@@ -665,7 +767,7 @@ function MaaltoApp({
             <>
               {/* TAB 1: HOME FEED */}
               {mobileTab === 'home' && (
-                <main className="flex-1 w-full max-w-md mx-auto px-4 py-5 flex flex-col gap-4 pb-24">
+                <main className="flex-1 w-full max-w-md mx-auto px-4 py-5 flex flex-col gap-4 pb-24 overflow-visible">
                   {/* Feed Header with welcome greeting, notification bell & login door icons */}
                   <FeedHeader
                     greeting={APP_CONFIG.greeting}
@@ -681,7 +783,7 @@ function MaaltoApp({
                     activeCategory={activeCategory}
                     onSelectCategory={setActiveCategory}
                     unreadCount={realUnreadNotifsCount}
-                    isAuthenticated={!!currentUser}
+                    isAuthenticated={isAuthenticated}
                     onNotificationClick={() => {
                       setIsAddItemOpen(false);
                       setSelectedDetailItem(null);
@@ -714,19 +816,22 @@ function MaaltoApp({
                   </div>
 
                   {/* Most-Viewed Explore Items Swipeable Card Stack (All Cities) */}
-                  <section>
-                    <HeroCardStack
-                      items={mostViewedExploreItems}
-                      onSelectItem={(stackItem) => {
-                        const targetItem = firestoreItems.find((it) => it.id === stackItem.id);
-                        if (targetItem) {
-                          handleOpenItemDetail(targetItem);
-                        } else if (heroSourceItem) {
-                          handleOpenItemDetail(heroSourceItem);
-                        }
-                      }}
-                    />
-                  </section>
+                  {!isPopularStackDismissed && (
+                    <section>
+                      <HeroCardStack
+                        items={mostViewedExploreItems}
+                        onDismiss={() => setIsPopularStackDismissed(true)}
+                        onSelectItem={(stackItem) => {
+                          const targetItem = firestoreItems.find((it) => it.id === stackItem.id);
+                          if (targetItem) {
+                            handleOpenItemDetail(targetItem);
+                          } else if (heroSourceItem) {
+                            handleOpenItemDetail(heroSourceItem);
+                          }
+                        }}
+                      />
+                    </section>
+                  )}
 
                   {/* Feed List Header */}
                   <div className="flex items-center justify-between pt-1">
@@ -835,18 +940,41 @@ function MaaltoApp({
                   <div className="bg-white rounded-3xl p-6 border border-[#E2E8F0] shadow-xs flex flex-col gap-4">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-3">
-                        <div className="w-14 h-14 rounded-2xl bg-[#2563EB] text-white flex items-center justify-center font-bold text-xl shadow-sm">
-                          {userProfile?.displayName ? userProfile.displayName.charAt(0) : 'م'}
-                        </div>
+                        {userProfile?.avatarUrl ? (
+                          <img
+                            src={userProfile.avatarUrl}
+                            alt={userProfile.displayName || 'کاربر مالتو'}
+                            referrerPolicy="no-referrer"
+                            className="w-14 h-14 rounded-2xl object-cover border border-[#E2E8F0] shadow-sm shrink-0"
+                          />
+                        ) : (
+                          <div className="w-14 h-14 rounded-2xl bg-[#2563EB] text-white flex items-center justify-center font-bold text-xl shadow-sm shrink-0">
+                            {userProfile?.displayName ? userProfile.displayName.charAt(0) : 'م'}
+                          </div>
+                        )}
                         <div>
                           <h2 className="text-base font-bold text-[#0F172A]">
                             {userProfile?.displayName || 'کاربر مالتو'}
                           </h2>
                           <span className="text-xs text-[#2563EB] font-medium bg-[#EFF6FF] px-2 py-0.5 rounded-full border border-[#BFDBFE]">
-                            {userProfile?.verified ? 'کاربر تاییدشده پایگاه داده' : 'عضو فعال جامعه بخشش کالا'}
+                            {(userProfile as any)?.verified ? 'کاربر تاییدشده پایگاه داده' : 'عضو فعال جامعه بخشش کالا'}
                           </span>
-                          <p className="text-[11px] text-[#94A3B8] mt-1">
-                            {userProfile?.city || 'تهران'} / {userProfile?.district || 'شهرک غرب'}
+                          <p className="text-[11px] text-[#94A3B8] mt-1 flex items-center gap-1.5">
+                            <span>
+                              {userProfile?.city || 'تهران'} /{' '}
+                              {isDistrictMissing(userProfile?.district)
+                                ? 'محله انتخاب‌نشده'
+                                : userProfile?.district}
+                            </span>
+                            {userProfile && isDistrictMissing(userProfile.district) && (
+                              <button
+                                type="button"
+                                onClick={() => setIsAuthModalOpen(true)}
+                                className="text-[#2563EB] font-semibold hover:underline cursor-pointer"
+                              >
+                                (انتخاب محله)
+                              </button>
+                            )}
                           </p>
                         </div>
                       </div>
@@ -1428,11 +1556,65 @@ export default function App() {
   });
 
   const [showSplash, setShowSplash] = useState(() => {
+    // On native Android, the OS displays the branded Launch SplashScreen directly
+    if (isNativeAndroid()) {
+      return false;
+    }
     if (checkIsLandingRoute() || checkIsAdminRoute()) {
       return false;
     }
     return true;
   });
+
+  const [showAndroidOnboarding, setShowAndroidOnboarding] = useState<boolean>(() => {
+    return isNativeAndroid() && !hasCompletedAndroidOnboardingSync();
+  });
+
+  const [androidExitToast, setAndroidExitToast] = useState(false);
+  const currentPathRef = React.useRef(currentPath);
+  currentPathRef.current = currentPath;
+
+  React.useEffect(() => {
+    if (!isNativeAndroid()) return;
+
+    let isMounted = true;
+    let toastTimer: ReturnType<typeof setTimeout> | null = null;
+
+    verifyAndroidOnboardingCompleted().then((completed) => {
+      if (isMounted && completed) {
+        setShowAndroidOnboarding(false);
+      }
+    });
+
+    const unregisterRouteBack = registerAndroidBackHandler(() => {
+      if (currentPathRef.current !== 'app') {
+        setCurrentPath('app');
+        return true;
+      }
+      return false;
+    });
+
+    const cleanupShell = initAndroidNativeShell(() => {
+      if (!isMounted) return;
+      setAndroidExitToast(true);
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        if (isMounted) setAndroidExitToast(false);
+      }, 2000);
+    });
+
+    return () => {
+      isMounted = false;
+      if (toastTimer) clearTimeout(toastTimer);
+      unregisterRouteBack();
+      cleanupShell();
+    };
+  }, []);
+
+  const handleCompleteAndroidOnboarding = () => {
+    markAndroidOnboardingCompleted();
+    setShowAndroidOnboarding(false);
+  };
 
   React.useEffect(() => {
     const handleLocationChange = () => {
@@ -1513,26 +1695,41 @@ export default function App() {
 
   return (
     <AuthProvider>
-      {showSplash && currentPath === 'app' && (
-        <SplashScreen onFinish={() => setShowSplash(false)} />
-      )}
-      {isAdminRoute ? (
-        <AdminPanel onNavigateHome={() => navigateTo('/')} />
-      ) : isLandingRoute ? (
-        <LandingPage
-          onEnterApp={(opts) => {
-            navigateTo('/', opts);
-          }}
-          onNavigateToAdmin={() => navigateTo('/admin')}
-        />
+      {showAndroidOnboarding ? (
+        <AndroidOnboarding onComplete={handleCompleteAndroidOnboarding} />
       ) : (
-        <MaaltoApp
-          onNavigateToAdmin={() => navigateTo('/admin')}
-          onNavigateToLanding={() => navigateTo('/landing')}
-          initialTab={appRouteOptions.tab}
-          initialAction={appRouteOptions.action}
-          initialItemId={appRouteOptions.itemId}
-        />
+        <>
+          {showSplash && currentPath === 'app' && (
+            <SplashScreen onFinish={() => setShowSplash(false)} />
+          )}
+          {isAdminRoute ? (
+            <AdminPanel onNavigateHome={() => navigateTo('/')} />
+          ) : isLandingRoute ? (
+            <LandingPage
+              onEnterApp={(opts) => {
+                navigateTo('/', opts);
+              }}
+              onNavigateToAdmin={() => navigateTo('/admin')}
+            />
+          ) : (
+            <MaaltoApp
+              onNavigateToAdmin={() => navigateTo('/admin')}
+              onNavigateToLanding={() => navigateTo('/landing')}
+              initialTab={appRouteOptions.tab}
+              initialAction={appRouteOptions.action}
+              initialItemId={appRouteOptions.itemId}
+            />
+          )}
+        </>
+      )}
+      {androidExitToast && isNativeAndroid() && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[99999] px-4 py-2.5 rounded-2xl bg-[#0F172A]/95 text-white text-xs font-medium shadow-lg whitespace-nowrap pointer-events-none"
+        >
+          برای خروج از برنامه، دوباره دکمه بازگشت را بزنید
+        </div>
       )}
     </AuthProvider>
   );

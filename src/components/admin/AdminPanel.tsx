@@ -5,6 +5,7 @@ import { AdminLayout, AdminSection } from './AdminLayout.tsx';
 import { AdminDashboard } from './AdminDashboard.tsx';
 import { AdminUsers } from './AdminUsers.tsx';
 import { AdminItems } from './AdminItems.tsx';
+import { getApiUrl } from '../../lib/api.ts';
 
 interface AdminPanelProps {
   onNavigateHome: () => void;
@@ -18,7 +19,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateHome }) => {
     try {
       const token = sessionStorage.getItem('maalto_admin_token');
       if (token) {
-        await fetch('/api/admin/logout', {
+        await fetch(getApiUrl('/api/admin/logout'), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

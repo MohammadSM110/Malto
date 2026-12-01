@@ -3,6 +3,7 @@ import { ExploreItem } from '../data/exploreData.ts';
 import { Button } from '../design-system/components/Button.tsx';
 import { ConditionBadge } from '../design-system/components/Badge.tsx';
 import { toPersianDigits } from '../design-system/utils/persian.ts';
+import { getPublicShareUrl } from '../lib/api.ts';
 import {
   Gift,
   CheckCircle2,
@@ -52,7 +53,7 @@ export const DonationSuccessPage: React.FC<DonationSuccessPageProps> = ({
 
   const handleCopyShare = () => {
     const shareText = `هدیه رایگان «${item.title}» در مالتو منتشر شد!`;
-    navigator.clipboard?.writeText(`${shareText}\n${window.location.origin}`).then(() => {
+    navigator.clipboard?.writeText(`${shareText}\n${getPublicShareUrl(item.id)}`).then(() => {
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2500);
     }).catch(() => {});
