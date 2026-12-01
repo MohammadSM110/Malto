@@ -30,12 +30,27 @@ Options -Indexes -MultiViews
   RewriteRule ^landing/?$ index.html [L,QSA]
   RewriteRule ^admin/?$ index.html [L,QSA]
 
+  # Never rewrite missing static assets or source files to index.html
+  RewriteCond %{REQUEST_URI} ^/(assets|images|src)/ [OR]
+  RewriteCond %{REQUEST_URI} \.(js|mjs|css|map|png|jpg|jpeg|webp|svg|ico|woff|woff2|json|webmanifest|ts|tsx)$ [NC]
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteRule ^ - [R=404,L]
+
   # SPA fallback routing: Send all non-file and non-directory requests to index.html
   RewriteRule ^index\.html$ - [L]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteCond %{REQUEST_FILENAME} !-l
   RewriteRule ^(.*)$ index.html [L,QSA]
+</IfModule>
+
+# Prevent stale index.html caching in browsers and reverse proxies
+<IfModule mod_headers.c>
+  <FilesMatch "^(index\.html|manifest\.json)$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+    Header set Pragma "no-cache"
+    Header set Expires "0"
+  </FilesMatch>
 </IfModule>
 
 # Caching optimization

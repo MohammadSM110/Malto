@@ -272,9 +272,10 @@ async function startServer() {
     return res.json({ success: true });
   });
 
-  // Vite middleware for development, static dist for production
+  // Vite middleware for development, static dist for production or compiled bundle
   let vite: any = null;
-  if (process.env.NODE_ENV !== "production") {
+  const isCompiledBundle = typeof __filename === 'string' && __filename.endsWith('.cjs');
+  if (process.env.NODE_ENV !== "production" && !isCompiledBundle) {
     vite = await createViteServer({
       server: {
         middlewareMode: true,

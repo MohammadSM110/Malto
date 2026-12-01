@@ -24,32 +24,51 @@ Options -Indexes -MultiViews
   RewriteCond %{HTTP:X-Forwarded-Proto} !https
   RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
-  # Block direct web access to source, config, and server files if DocumentRoot is repo root
-  RewriteRule ^(src|node_modules|android|\.git|\.aistudio|server\.ts|package.*\.json|tsconfig\.json|firebase.*\.json|firestore\.rules|\.cpanel\.yml|\.env.*|vite\.config\.ts|capacitor\.config\.ts|bun\.lock) - [F,L]
-
   # If already rewritten to dist/, stop rewriting
   RewriteRule ^dist/ - [L]
 
-  # When DocumentRoot is the repository root and dist/index.html exists, serve built app from dist/
-  RewriteCond %{DOCUMENT_ROOT}/dist/index.html -f
-  RewriteRule ^$ dist/index.html [L]
+  # Block direct web access to source, config, and server files only when built dist/ is available
+  RewriteCond %{DOCUMENT_ROOT}/dist/index.html -f [OR]
+  RewriteCond %{CONTEXT_DOCUMENT_ROOT}/dist/index.html -f
+  RewriteRule ^(src|node_modules|android|\.git|\.aistudio|server\.ts|package.*\.json|tsconfig\.json|firebase.*\.json|firestore\.rules|\.cpanel\.yml|\.env.*|vite\.config\.ts|capacitor\.config\.ts|bun\.lock) - [F,L]
 
-  RewriteCond %{DOCUMENT_ROOT}/dist/index.html -f
-  RewriteCond %{DOCUMENT_ROOT}/dist/$1 -f
+  # When DocumentRoot is the repository root and dist/index.html exists, serve built app from dist/
+  RewriteCond %{DOCUMENT_ROOT}/dist/index.html -f [OR]
+  RewriteCond %{CONTEXT_DOCUMENT_ROOT}/dist/index.html -f
+  RewriteRule ^(index\.html)?$ dist/index.html [L]
+
+  RewriteCond %{DOCUMENT_ROOT}/dist/$1 -f [OR]
+  RewriteCond %{CONTEXT_DOCUMENT_ROOT}/dist/$1 -f
   RewriteRule ^(.*)$ dist/$1 [L]
 
-  RewriteCond %{DOCUMENT_ROOT}/dist/index.html -f
+  RewriteCond %{DOCUMENT_ROOT}/dist/index.html -f [OR]
+  RewriteCond %{CONTEXT_DOCUMENT_ROOT}/dist/index.html -f
   RewriteRule ^ dist/index.html [L,QSA]
 
   # Fallback when deployed directly as webroot (no dist/ subdirectory)
   DirectoryIndex index.html
   RewriteRule ^landing/?$ index.html [L,QSA]
   RewriteRule ^admin/?$ index.html [L,QSA]
+
+  RewriteCond %{REQUEST_URI} ^/(assets|images)/ [OR]
+  RewriteCond %{REQUEST_URI} \.(js|mjs|css|map|png|jpg|jpeg|webp|svg|ico|woff|woff2|json|webmanifest)$ [NC]
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteRule ^ - [R=404,L]
+
   RewriteRule ^index\.html$ - [L]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteCond %{REQUEST_FILENAME} !-l
   RewriteRule ^(.*)$ index.html [L,QSA]
+</IfModule>
+
+# Prevent stale index.html caching in browsers and reverse proxies
+<IfModule mod_headers.c>
+  <FilesMatch "^(index\.html|manifest\.json)$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+    Header set Pragma "no-cache"
+    Header set Expires "0"
+  </FilesMatch>
 </IfModule>
 
 # Caching optimization

@@ -2,27 +2,23 @@
 deployment:
   tasks:
     # 1. Define target deployment path (default: public_html for main domain)
-    # For a subdomain or addon domain, check cPanel > Domains > Document Root
     - export DEPLOYPATH=$HOME/public_html
     - /bin/mkdir -p $DEPLOYPATH
 
-    # 2. Remove stale hashed assets before copying fresh build output
-    - /bin/rm -rf $DEPLOYPATH/assets
+    # 2. Remove stale assets and index.html so outdated hashes or raw files cannot persist
+    - /bin/rm -rf $DEPLOYPATH/assets $DEPLOYPATH/index.html
 
-    # 3. Copy production build files to web root
-    - /bin/cp -R dist/. $DEPLOYPATH/
+    # 3. Deploy prebuilt dist/, or extract prebuilt public_html_files.zip, or build only if neither exists
+    - if [ -f dist/index.html ]; then /bin/cp -R dist/. $DEPLOYPATH/; elif [ -f public_html_files.zip ] && command -v unzip >/dev/null 2>&1; then unzip -oq public_html_files.zip -d $DEPLOYPATH/; elif command -v npm >/dev/null 2>&1; then npm install --no-audit --no-fund && NODE_ENV=production npx vite build && /bin/cp -R dist/. $DEPLOYPATH/; else echo "Missing dist/ and public_html_files.zip" >&2; exit 1; fi
 
     # 4. Remove Node server bundle files not needed in static public_html
     - /bin/rm -f $DEPLOYPATH/server.cjs $DEPLOYPATH/server.cjs.map
 
     # 5. Ensure Apache .htaccess is present for React SPA routing
-    - /bin/cp public/.htaccess $DEPLOYPATH/.htaccess 2>/dev/null || true
+    - /bin/cp -f public/.htaccess $DEPLOYPATH/.htaccess 2>/dev/null || true
 
     # 6. Ensure correct file and folder permissions for web server (755 folders, 644 files)
     - /bin/chmod 755 $DEPLOYPATH 2>/dev/null || true
-    - /bin/chmod 644 $DEPLOYPATH/index.html 2>/dev/null || true
-    - /bin/chmod 644 $DEPLOYPATH/.htaccess 2>/dev/null || true
-    - /bin/chmod -R 755 $DEPLOYPATH/assets 2>/dev/null || true
-    - /bin/chmod -R 755 $DEPLOYPATH/images 2>/dev/null || true
-    - /bin/chmod -R 755 $DEPLOYPATH/landing 2>/dev/null || true
+    - /bin/chmod 644 $DEPLOYPATH/index.html $DEPLOYPATH/.htaccess 2>/dev/null || true
+    - /bin/chmod -R 755 $DEPLOYPATH/assets $DEPLOYPATH/images $DEPLOYPATH/landing 2>/dev/null || true
     - /bin/chmod 644 $DEPLOYPATH/landing/index.html 2>/dev/null || true
