@@ -28,7 +28,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
         isFixed ? 'fixed bottom-0 inset-x-0 z-40 pb-safe' : 'relative',
         className
       )}
-      aria-label="ناوبری اصلی مالتو"
+      aria-label="منوی اصلی مالتو"
     >
       <div className="max-w-md mx-auto px-3 py-1.5 flex items-center justify-around">
         {NAV_ITEMS.map((item) => {

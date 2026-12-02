@@ -260,13 +260,13 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
           <div>
             <div className="flex items-center gap-2 text-xs font-bold text-[#2563EB] mb-1.5">
               <Compass size={16} className="shrink-0" />
-              <span>کاوش و کشف هدایای رایگان • Maalto Explore</span>
+              <span>کاوش هدایای رایگان</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-[#0F172A] tracking-tight mb-1">
-              جستجو و کشف وسایل اهدایی در شهرهای ایران
+              جستجو و پیدا کردن وسایل رایگان
             </h1>
             <p className="text-xs sm:text-sm text-[#64748B] leading-relaxed">
-              هزاران وسیله کاملاً سالم، کتاب، دوچرخه، مبلمان و لباس اهدایی آماده واگذاری رایگان در محله‌ها و شهرهای سراسر کشور
+              وسایل سالم، کتاب، دوچرخه، مبلمان و لباس‌های رایگان در محله‌ها و شهرهای مختلف
             </p>
           </div>
         </div>
@@ -320,7 +320,7 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
           <div className="flex items-center gap-2">
             <ShieldCheck size={16} className="text-[#2563EB] shrink-0" />
             <span className="font-medium">
-              تمامی اقلام موجود در مالتو <strong>۱۰۰٪ رایگان</strong> هستند و هیچ‌گونه دریافت وجه یا پرداخت هزینه‌ای وجود ندارد.
+              همه آگهی‌ها <strong>۱۰۰٪ رایگان</strong> هستند و هیچ هزینه‌ای دریافت نمی‌شود.
             </span>
           </div>
           {onOpenDonateModal && (
@@ -329,7 +329,7 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
               onClick={onOpenDonateModal}
               className="hidden md:inline-flex items-center gap-1 font-bold underline underline-offset-4 hover:opacity-80 transition-opacity whitespace-nowrap cursor-pointer"
             >
-              + شما هم چیزی اهدا کنید
+              + ثبت هدیه
             </button>
           )}
         </div>
@@ -379,24 +379,26 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
       <section className="bg-white rounded-2xl p-3.5 border border-[#E2E8F0] shadow-xs flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Left / Start: Filter Buttons */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="w-full flex flex-col sm:flex-row sm:flex-wrap items-stretch gap-2">
             {/* Filter Toggle Button */}
             <button
               type="button"
               onClick={() => setIsFilterPanelOpen(!isFilterPanelOpen)}
-              className={`text-xs font-semibold px-3 py-2 rounded-xl border transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`w-full sm:flex-1 text-xs font-semibold px-3.5 py-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between sm:justify-center gap-1.5 whitespace-nowrap ${
                 isFilterPanelOpen || activeFiltersCount > 0
                   ? 'bg-[#0F172A] text-white border-[#0F172A]'
                   : 'bg-[#F8FAFC] text-[#475569] border-[#E2E8F0] hover:bg-[#F1F5F9]'
               }`}
             >
-              <SlidersHorizontal size={14} />
-              <span>فیلترهای پیشرفته</span>
-              {activeFiltersCount > 0 && (
-                <span className="w-5 h-5 rounded-full bg-[#2563EB] text-white text-[10px] font-bold flex items-center justify-center font-num">
-                  {toPersianDigits(activeFiltersCount)}
-                </span>
-              )}
+              <span className="flex items-center gap-1.5">
+                <SlidersHorizontal size={14} />
+                <span>فیلترهای پیشرفته</span>
+                {activeFiltersCount > 0 && (
+                  <span className="w-5 h-5 rounded-full bg-[#2563EB] text-white text-[10px] font-bold flex items-center justify-center font-num">
+                    {toPersianDigits(activeFiltersCount)}
+                  </span>
+                )}
+              </span>
               <ChevronDown
                 size={14}
                 className={`transition-transform duration-200 ${
@@ -409,7 +411,7 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
             <button
               type="button"
               onClick={() => setOnlyUrgent(!onlyUrgent)}
-              className={`text-xs font-semibold px-3 py-2 rounded-xl border transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`w-full sm:flex-1 text-xs font-semibold px-3.5 py-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
                 onlyUrgent
                   ? 'bg-[#FEE2E2] text-[#DC2626] border-[#FECACA]'
                   : 'bg-[#F8FAFC] text-[#64748B] border-[#E2E8F0] hover:bg-[#F1F5F9]'
@@ -420,41 +422,36 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
             </button>
 
             {/* City Quick Select Dropdown */}
-            <div className="relative flex items-center">
-              <div className="absolute right-2.5 pointer-events-none text-[#2563EB]">
-                <MapPin size={14} />
-              </div>
-              <select
-                id="explore-city-select"
-                value={selectedCity}
-                onChange={(e) => {
-                  setSelectedCity(e.target.value);
-                  setSelectedDistrict('همه محله‌ها');
-                }}
-                className={`text-xs font-semibold bg-[#F8FAFC] hover:bg-white text-[#0F172A] border rounded-xl pr-8 pl-3 py-2 focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 cursor-pointer transition-all shadow-xs ${
-                  selectedCity !== 'همه شهرها'
-                    ? 'border-[#2563EB] bg-[#EFF6FF] text-[#1D4ED8]'
-                    : 'border-[#E2E8F0]'
-                }`}
-                title="فیلتر بر اساس شهر"
-              >
-                <option value="همه شهرها">همه شهرها (سراسر کشور)</option>
-                {availableCities
-                  .filter((c) => c !== 'همه شهرها')
-                  .map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-              </select>
-            </div>
+            <select
+              id="explore-city-select"
+              value={selectedCity}
+              onChange={(e) => {
+                setSelectedCity(e.target.value);
+                setSelectedDistrict('همه محله‌ها');
+              }}
+              className={`w-full sm:flex-1 text-xs font-semibold bg-[#F8FAFC] hover:bg-white text-[#0F172A] border rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 cursor-pointer transition-all shadow-xs ${
+                selectedCity !== 'همه شهرها'
+                  ? 'border-[#2563EB] bg-[#EFF6FF] text-[#1D4ED8]'
+                  : 'border-[#E2E8F0]'
+              }`}
+              title="فیلتر بر اساس شهر"
+            >
+              <option value="همه شهرها">همه شهرها (سراسر کشور)</option>
+              {availableCities
+                .filter((c) => c !== 'همه شهرها')
+                .map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+            </select>
 
             {/* District Quick Select */}
             <select
               id="explore-district-select"
               value={selectedDistrict}
               onChange={(e) => setSelectedDistrict(e.target.value)}
-              className={`text-xs bg-[#F8FAFC] hover:bg-white text-[#0F172A] border rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 cursor-pointer transition-all shadow-xs ${
+              className={`w-full sm:flex-1 text-xs bg-[#F8FAFC] hover:bg-white text-[#0F172A] border rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 cursor-pointer transition-all shadow-xs ${
                 selectedDistrict !== 'همه محله‌ها'
                   ? 'border-[#2563EB] bg-[#EFF6FF] text-[#1D4ED8] font-bold'
                   : 'border-[#E2E8F0]'
@@ -473,7 +470,7 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
               id="explore-condition-select"
               value={selectedCondition}
               onChange={(e) => setSelectedCondition(e.target.value)}
-              className="text-xs bg-[#F8FAFC] text-[#0F172A] border border-[#E2E8F0] rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 cursor-pointer"
+              className="w-full sm:flex-1 text-xs bg-[#F8FAFC] hover:bg-white text-[#0F172A] border border-[#E2E8F0] rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 cursor-pointer transition-all shadow-xs"
             >
               {CONDITIONS.map((c) => (
                 <option key={c} value={c}>
@@ -487,7 +484,7 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="text-xs text-[#DC2626] hover:bg-[#FEE2E2] px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1"
+                className="w-full sm:w-auto text-xs text-[#DC2626] hover:bg-[#FEE2E2] px-3 py-2.5 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap"
               >
                 <RotateCcw size={12} />
                 <span>پاک‌سازی فیلترها</span>
@@ -535,8 +532,8 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
                     ? 'bg-white text-[#0F172A] shadow-xs'
                     : 'text-[#64748B] hover:text-[#0F172A]'
                 }`}
-                title="نمای فهرست افقی"
-                aria-label="نمای فهرست افقی"
+                title="نمای فهرستی"
+                aria-label="نمای فهرستی"
               >
                 <List size={16} />
               </button>
@@ -552,7 +549,7 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
                   <MapPin size={13} className="text-[#2563EB]" />
-                  <span>انتخاب شهر (سراسر ایران):</span>
+                  <span>انتخاب شهر:</span>
                 </label>
                 {selectedCity !== 'همه شهرها' && (
                   <button
@@ -563,7 +560,7 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
                     }}
                     className="text-[11px] text-[#2563EB] hover:underline cursor-pointer"
                   >
-                    نمایش همه شهرها
+                    دیدن همه شهرها
                   </button>
                 )}
               </div>
@@ -785,7 +782,7 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
           </span>
         </div>
         <span className="text-xs text-[#94A3B8]">
-          کلیک روی هر کالا جهت مشاهده و درخواست
+          برای دیدن جزئیات و درخواست روی آگهی بزنید
         </span>
       </div>
 
@@ -795,8 +792,8 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
         {effectiveError ? (
           <div className="my-6">
             <ErrorState
-              title="خطا در دریافت لیست کالاهای اهدایی"
-              message={errorProp || "ارتباط با پایگاه داده هدایای مالتو برقرار نشد یا بارگذاری اطلاعات با تأخیر مواجه شد. لطفاً دوباره تلاش فرمایید."}
+              title="خطا در دریافت آگهی‌ها"
+              message={errorProp || "ارتباط برقرار نشد. دوباره امتحان کنید."}
               onRetry={() => {
                 setHasError(false);
                 handleTriggerLoading();
@@ -850,17 +847,17 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
           <div className="my-8">
             <EmptyState
               icon={<Gift size={32} className="stroke-[1.5]" />}
-              title="هیچ کالای اهدایی یافت نشد"
+              title="هدیه‌ای پیدا نشد"
               description={
                 selectedCity !== 'همه شهرها'
-                  ? `در حال حاضر هیچ هدیه‌ای در شهر «${selectedCity}» با فیلترهای انتخابی یافت نشد. می‌توانید با انتخاب «همه شهرها» وسایل موجود در سایر شهرهای ایران را بررسی فرمایید.`
+                  ? `در شهر «${selectedCity}» با این فیلترها آگهی‌ای پیدا نشد. می‌توانید «همه شهرها» را ببینید.`
                   : searchQuery
-                  ? `هیچ هدیه‌ای با عبارت «${searchQuery}» و فیلترهای انتخابی شما پیدا نشد. می‌توانید با کلمات دیگر جستجو کرده یا فیلترها را حذف کنید.`
-                  : 'در حال حاضر کالایی با ترکیب فیلترهای انتخابی در دسترس نیست. می‌توانید فیلترها را بازنشانی فرمایید.'
+                  ? `برای «${searchQuery}» آگهی‌ای پیدا نشد. با عبارت دیگری بگردید یا فیلترها را پاک کنید.`
+                  : 'با این فیلترها هدیه‌ای پیدا نشد. می‌توانید فیلترها را پاک کنید.'
               }
-              actionLabel={selectedCity !== 'همه شهرها' ? "مشاهده همه شهرها" : "پاک کردن همه فیلترها"}
+              actionLabel={selectedCity !== 'همه شهرها' ? "دیدن همه شهرها" : "پاک کردن فیلترها"}
               onAction={handleResetFilters}
-              secondaryActionLabel={onOpenDonateModal ? "ثبت این کالا برای اهدا" : undefined}
+              secondaryActionLabel={onOpenDonateModal ? "ثبت هدیه" : undefined}
               onSecondaryAction={onOpenDonateModal}
             />
           </div>

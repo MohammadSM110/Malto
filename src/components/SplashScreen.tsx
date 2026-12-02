@@ -89,12 +89,12 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
         {/* Tagline Text below the logo */}
         <p className="text-lg sm:text-xl md:text-2xl font-medium text-white/95 leading-relaxed tracking-normal max-w-sm sm:max-w-md drop-shadow-sm font-persian">
-          اینجا یک دیوار مهربانی بزرگه
+          اینجا یک دیوار مهربانی بزرگ است
         </p>
 
         {/* 100% Free Indicator badge */}
         <div className="mt-5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-white/80 text-xs font-semibold backdrop-blur-xs">
-          <span>اهدای ۱۰۰٪ رایگان و بدون معامله تجاری</span>
+          <span>اهدای ۱۰۰٪ رایگان، بدون معامله</span>
         </div>
 
         {/* Subtle loading dots */}
@@ -107,7 +107,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
       {/* Subtle skip hint at bottom */}
       <div className="absolute bottom-5 text-[11px] text-white/40 tracking-wide font-light">
-        برای ورود سریع ضربه بزنید
+        برای ادامه ضربه بزنید
       </div>
     </div>
   );

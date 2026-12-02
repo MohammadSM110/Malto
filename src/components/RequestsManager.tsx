@@ -5,6 +5,8 @@ import {
   subscribeUserRequests,
   subscribeNotifications,
   updateRequestStatus,
+  cancelItemRequest,
+  completeItemRequest,
   markNotificationAsRead,
 } from '../lib/firestoreService.ts';
 import { ItemRequestDoc, NotificationDoc } from '../types/backend.ts';
@@ -86,8 +88,8 @@ export const RequestsManager: React.FC<{
       await updateRequestStatus(requestId, status, requesterId, itemTitle);
       setActionSuccessToast(
         status === 'accepted'
-          ? `درخواست برای «${itemTitle}» با موفقیت تایید شد. پیام به متقاضی ارسال گردید.`
-          : `درخواست برای «${itemTitle}» رد شد.`
+          ? `درخواست «${itemTitle}» تایید شد.`
+          : `درخواست «${itemTitle}» رد شد.`
       );
       setTimeout(() => setActionSuccessToast(null), 4000);
     } catch (e: any) {
@@ -103,23 +105,23 @@ export const RequestsManager: React.FC<{
         <div className="w-12 h-12 rounded-2xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center mx-auto mb-3">
           <MessageSquare size={24} />
         </div>
-        <h2 className="text-base font-bold text-[#0F172A] mb-1">گفتگو و درخواست‌های اهدای کالا</h2>
+        <h2 className="text-base font-bold text-[#0F172A] mb-1">پیام‌ها و درخواست‌ها</h2>
         <p className="text-xs text-[#64748B] leading-relaxed mb-5">
-          برای مشاهده درخواست‌های دریافتی، پیگیری هدیه‌های درخواستی و هماهنگی تحویل حضوری، لطفاً وارد حساب خود شوید.
+          برای دیدن درخواست‌ها و هماهنگی تحویل هدایا، وارد حسابتان شوید.
         </p>
         <Button
           variant="primary"
           size="md"
           onClick={() =>
             requireAuth({
-              title: 'ورود به بخش پیام‌ها و درخواست‌ها',
-              description: 'برای مشاهده درخواست‌های دریافتی و پیگیری هدایا، لطفاً وارد شوید.',
+              title: 'ورود به پیام‌ها و درخواست‌ها',
+              description: 'برای دیدن درخواست‌ها و پیگیری هدایا وارد شوید.',
               actionType: 'manage_content',
               onAuthenticated: () => {},
             })
           }
         >
-          ورود به حساب کاربری
+          ورود به حساب
         </Button>
       </div>
     );
@@ -200,9 +202,9 @@ export const RequestsManager: React.FC<{
               <div className="w-12 h-12 rounded-2xl bg-[#F8FAFC] text-[#94A3B8] flex items-center justify-center mx-auto mb-3">
                 <Inbox size={24} />
               </div>
-              <h3 className="text-sm font-bold text-[#0F172A] mb-1">درخواست دریافتی جدیدی ندارید</h3>
+              <h3 className="text-sm font-bold text-[#0F172A] mb-1">درخواستی دریافت نکرده‌اید</h3>
               <p className="text-xs text-[#64748B] leading-relaxed">
-                هنگامی که کاربران جامعه برای کالاهای اهدایی شما درخواست ثبت کنند، پیام آنها در اینجا نمایش داده خواهد شد.
+                وقتی کسی برای هدایای شما درخواست بفرستد، اینجا نمایش داده می‌شود.
               </p>
             </div>
           ) : (
@@ -218,18 +220,24 @@ export const RequestsManager: React.FC<{
                   </div>
                   <Badge
                     variant={
-                      req.status === 'accepted'
+                      req.status === 'accepted' || req.status === 'completed'
                         ? 'success'
-                        : req.status === 'declined'
-                        ? 'danger'
+                        : req.status === 'declined' || req.status === 'rejected'
+                        ? 'error'
+                        : req.status === 'cancelled'
+                        ? 'neutral'
                         : 'warning'
                     }
                     size="sm"
                   >
-                    {req.status === 'accepted'
-                      ? 'تایید شده'
-                      : req.status === 'declined'
-                      ? 'رد شده'
+                    {req.status === 'completed'
+                      ? 'تحویل شد'
+                      : req.status === 'accepted'
+                      ? 'تاییدشده'
+                      : req.status === 'declined' || req.status === 'rejected'
+                      ? 'ردشده'
+                      : req.status === 'cancelled'
+                      ? 'لغو توسط متقاضی'
                       : 'در انتظار پاسخ'}
                   </Badge>
                 </div>
@@ -241,7 +249,7 @@ export const RequestsManager: React.FC<{
                 {req.pickupOption && (
                   <div className="flex items-center gap-1.5 text-[11px] text-[#64748B]">
                     <Truck size={13} className="text-[#2563EB]" />
-                    <span>شیوه تحویل پیشنهادی: {req.pickupOption === 'pickup' ? 'تحویل حضوری' : 'ارسال پیک'}</span>
+                    <span>شیوه تحویل: {req.pickupOption === 'pickup' ? 'تحویل حضوری' : 'ارسال با پیک'}</span>
                   </div>
                 )}
 
@@ -256,7 +264,7 @@ export const RequestsManager: React.FC<{
                       startIcon={<Check size={14} />}
                       className="flex-1 bg-emerald-600 hover:bg-emerald-700"
                     >
-                      تایید و اهدا به این متقاضی
+                      تایید و اهدا
                     </Button>
                     <Button
                       variant="outline"
@@ -268,6 +276,24 @@ export const RequestsManager: React.FC<{
                       className="text-slate-500 hover:bg-slate-50"
                     >
                       رد درخواست
+                    </Button>
+                  </div>
+                )}
+
+                {req.status === 'accepted' && (
+                  <div className="flex items-center gap-2 pt-2 border-t border-[#F1F5F9]">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={async () => {
+                        await completeItemRequest(req.id, req.itemId, req.requesterId, req.itemTitle);
+                        setActionSuccessToast(`تحویل «${req.itemTitle}» ثبت شد.`);
+                        setTimeout(() => setActionSuccessToast(null), 4000);
+                      }}
+                      startIcon={<CheckCircle2 size={14} />}
+                      className="flex-1 bg-emerald-600 hover:bg-emerald-700"
+                    >
+                      ثبت تحویل
                     </Button>
                   </div>
                 )}
@@ -285,12 +311,12 @@ export const RequestsManager: React.FC<{
               <div className="w-12 h-12 rounded-2xl bg-[#F8FAFC] text-[#94A3B8] flex items-center justify-center mx-auto mb-3">
                 <Send size={24} />
               </div>
-              <h3 className="text-sm font-bold text-[#0F172A] mb-1">هنوز درخواستی ارسال نکرده‌اید</h3>
+              <h3 className="text-sm font-bold text-[#0F172A] mb-1">هنوز درخواستی نفرستاده‌اید</h3>
               <p className="text-xs text-[#64748B] leading-relaxed mb-4">
-                کالاهای اهدایی ۱۰۰٪ رایگان را در بخش کاوش بررسی کنید و برای اقلام مورد نیاز درخواست دهید.
+                در بخش کاوش، وسایل رایگان را ببینید و برای هرکدام که نیاز دارید درخواست بفرستید.
               </p>
               <Button variant="primary" size="sm" onClick={onExploreClick}>
-                مشاهده کالاهای بخش کاوش
+                رفتن به کاوش
               </Button>
             </div>
           ) : (
@@ -306,18 +332,24 @@ export const RequestsManager: React.FC<{
                   </div>
                   <Badge
                     variant={
-                      req.status === 'accepted'
+                      req.status === 'accepted' || req.status === 'completed'
                         ? 'success'
-                        : req.status === 'declined'
-                        ? 'danger'
+                        : req.status === 'declined' || req.status === 'rejected'
+                        ? 'error'
+                        : req.status === 'cancelled'
+                        ? 'neutral'
                         : 'warning'
                     }
                     size="sm"
                   >
-                    {req.status === 'accepted'
-                      ? 'هدیه تایید شد'
-                      : req.status === 'declined'
+                    {req.status === 'completed'
+                      ? 'تحویل شد'
+                      : req.status === 'accepted'
+                      ? 'تایید شد'
+                      : req.status === 'declined' || req.status === 'rejected'
                       ? 'رد شد'
+                      : req.status === 'cancelled'
+                      ? 'لغو شده'
                       : 'در انتظار بررسی'}
                   </Badge>
                 </div>
@@ -326,10 +358,40 @@ export const RequestsManager: React.FC<{
                   پیام شما: {req.message}
                 </p>
 
+                {req.status === 'pending' && (
+                  <div className="flex justify-end">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={async () => {
+                        await cancelItemRequest(req.id);
+                        setActionSuccessToast(`درخواست شما برای «${req.itemTitle}» لغو شد.`);
+                        setTimeout(() => setActionSuccessToast(null), 3500);
+                      }}
+                    >
+                      لغو درخواست
+                    </Button>
+                  </div>
+                )}
+
                 {req.status === 'accepted' && (
-                  <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] flex items-center gap-1.5">
-                    <HeartHandshake size={14} className="text-emerald-600 shrink-0" />
-                    <span>اهداکننده با درخواست شما موافقت کرد. می‌توانید جهت تحویل حضوری اقدام کنید.</span>
+                  <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <HeartHandshake size={14} className="text-emerald-600 shrink-0" />
+                      <span>اهداکننده تایید کرد. پس از تحویل، ثبت دریافت را بزنید.</span>
+                    </div>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={async () => {
+                        await completeItemRequest(req.id, req.itemId, req.donorId, req.itemTitle);
+                        setActionSuccessToast(`دریافت «${req.itemTitle}» ثبت شد.`);
+                        setTimeout(() => setActionSuccessToast(null), 3500);
+                      }}
+                      className="bg-emerald-600 hover:bg-emerald-700 shrink-0"
+                    >
+                      ثبت دریافت
+                    </Button>
                   </div>
                 )}
               </div>
@@ -356,7 +418,7 @@ export const RequestsManager: React.FC<{
                 }}
                 className="text-xs text-[#2563EB] font-bold hover:underline cursor-pointer"
               >
-                علامت‌گذاری همه به عنوان خوانده‌شده
+                همه را خواندم
               </button>
             </div>
           )}
@@ -365,9 +427,9 @@ export const RequestsManager: React.FC<{
               <div className="w-12 h-12 rounded-2xl bg-[#F8FAFC] text-[#94A3B8] flex items-center justify-center mx-auto mb-3">
                 <Bell size={24} />
               </div>
-              <h3 className="text-sm font-bold text-[#0F172A] mb-1">اعلان جدیدی وجود ندارد</h3>
+              <h3 className="text-sm font-bold text-[#0F172A] mb-1">اعلان جدیدی ندارید</h3>
               <p className="text-xs text-[#64748B]">
-                پیام‌ها و وضعیت درخواست‌های شما در این قسمت اطلاع‌رسانی می‌شوند.
+                اعلان‌های پیام‌ها و درخواست‌ها اینجا نمایش داده می‌شوند.
               </p>
             </div>
           ) : (

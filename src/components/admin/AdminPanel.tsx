@@ -5,6 +5,8 @@ import { AdminLayout, AdminSection } from './AdminLayout.tsx';
 import { AdminDashboard } from './AdminDashboard.tsx';
 import { AdminUsers } from './AdminUsers.tsx';
 import { AdminItems } from './AdminItems.tsx';
+import { AdminReportsSupport } from './AdminReportsSupport.tsx';
+import { AdminImpactCenter } from './AdminImpactCenter.tsx';
 import { getApiUrl } from '../../lib/api.ts';
 
 interface AdminPanelProps {
@@ -52,6 +54,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onNavigateHome }) => {
         {currentSection === 'users' && <AdminUsers />}
 
         {currentSection === 'items' && <AdminItems />}
+
+        {currentSection === 'reports-support' && <AdminReportsSupport />}
+
+        {currentSection === 'impact' && <AdminImpactCenter />}
       </AdminLayout>
     </AdminAuthGate>
   );

@@ -64,7 +64,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     EXPLORE_ITEMS[2] || {
       id: 'exp-books-01',
       title: 'مجموعه کتاب‌های رمان و ادبیات کلاسیک جهان',
-      description: '۱۲ جلد کتاب نفیس رمان با صحافی تمیز جهت استفاده رایگان علاقه‌مندان به مطالعه.',
+      description: '۱۲ جلد کتاب رمان تمیز و سالم برای علاقه‌مندان به مطالعه.',
       condition: 'سالم',
       location: 'تهران / پونک',
       imageUrl: '/images/items/books-app.jpg',
@@ -179,8 +179,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       description: 'اهداکننده عکس‌های واقعی از شیء، وضعیت سلامت ظاهری و فنی و توضیحات نحوه تحویل را ثبت کرده است.',
       tag: 'شفافیت کامل • بدون سوءتفاهم',
       screen: {
-        header: 'جزییات هدیه',
-        sub: 'وضعیت فنی و مشخصات سلامت',
+        header: 'جزئیات هدیه',
+        sub: 'وضعیت و مشخصات سلامت',
         mockItem: {
           title: 'میز مطالعه و تحریر چوبی تاشو',
           loc: 'تهران / سعادت‌آباد',
@@ -215,7 +215,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       description: 'تحویل به‌صورت حضوری در محله یا با پیک انجام می‌شود. وسیله به جای دور ریخته شدن یا گوشه‌نشینی، لبخند می‌آفریند.',
       tag: 'پایان خاک خوردن • آغاز زندگی نو',
       screen: {
-        header: 'تحویل با موفقیت انجام شد',
+        header: 'تحویل انجام شد',
         sub: 'وسیله به دست متقاضی رسید',
         mockItem: {
           title: 'کالسکه تاشو سبک Goodbaby',
@@ -431,9 +431,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
               {/* Memorable Persian Display Headline */}
               <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-[#0F172A] tracking-tight leading-[1.25] sm:leading-[1.2] mb-6 max-w-2xl text-balance">
-                چیزی که برای تو اضافه‌ست،
+                چیزی که برای شما اضافه است،
                 <span className="block text-[#2563EB] mt-1 sm:mt-2">
-                  شاید برای یکی دیگه لازم باشه.
+                  شاید برای دیگری لازم باشد.
                 </span>
               </h1>
 
@@ -671,19 +671,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
 
                 <h3 className="text-lg font-bold text-[#0F172A] mb-2">
-                  «اضافه‌ست؟»
+                  «اضافه است؟»
                 </h3>
                 <h4 className="text-sm font-semibold text-[#2563EB] mb-3">
-                  چیزی که دیگه لازم نداری رو معرفی کن
+                  چیزی که دیگر لازم ندارید را معرفی کنید
                 </h4>
                 <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
-                  یک یا چند عکس با گوشی بگیر، سلامت وسیله و محله خودت رو بنویس و بدون هیچ قیمت یا هزینه‌ای ثبتش کن. کمتر از یک دقیقه وقت می‌بره.
+                  یک یا چند عکس بگیرید، وضعیت وسیله و محله‌تان را بنویسید و بدون هیچ قیمت یا هزینه‌ای ثبتش کنید. کمتر از یک دقیقه وقت می‌برد.
                 </p>
               </div>
 
               <div className="mt-6 pt-4 border-t border-[#F1F5F9] text-[11px] text-[#64748B] flex items-center gap-1.5">
                 <CheckCircle2 size={13} className="text-[#16A34A]" />
-                <span>بدون دردسر کارشناسی و قیمت‌گذاری</span>
+                <span>بدون دردسر قیمت‌گذاری</span>
               </div>
             </div>
 
@@ -700,19 +700,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
 
                 <h3 className="text-lg font-bold text-[#0F172A] mb-2">
-                  «یکی پیداش می‌کنه»
+                  «یکی پیدایش می‌کند»
                 </h3>
                 <h4 className="text-sm font-semibold text-[#2563EB] mb-3">
-                  آدم‌های نزدیک می‌تونن ببیننش
+                  همسایه‌های نزدیک می‌بینندش
                 </h4>
                 <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
-                  وسیله در فید محله و شهر شما به نمایش درمی‌آید. متقاضیان واقعی که به آن احتیاج دارند، مشخصات را می‌بینند و پیام درخواست ارسال می‌کنند.
+                  آگهی در فید محله و شهر شما نمایش داده می‌شود. کسانی که واقعاً به آن نیاز دارند، مشخصات را می‌بینند و درخواست می‌فرستند.
                 </p>
               </div>
 
               <div className="mt-6 pt-4 border-t border-[#F1F5F9] text-[11px] text-[#64748B] flex items-center gap-1.5">
                 <CheckCircle2 size={13} className="text-[#16A34A]" />
-                <span>بر اساس دسته‌بندی و نزدیکی جغرافیایی</span>
+                <span>بر اساس دسته‌بندی و نزدیکی محله</span>
               </div>
             </div>
 
@@ -729,13 +729,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
 
                 <h3 className="text-lg font-bold text-[#0F172A] mb-2">
-                  «دوباره استفاده میشه»
+                  «دوباره استفاده می‌شود»
                 </h3>
                 <h4 className="text-sm font-semibold text-[#2563EB] mb-3">
-                  وسیله به زندگی برمی‌گرده
+                  وسیله به زندگی برمی‌گردد
                 </h4>
                 <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
-                  هماهنگی تحویل به‌صورت حضوری یا با پیک در پیام‌رسان انجام می‌شود. وسیله‌ای که قرار بود خاک بخورد، دوباره سودمند و الهام‌بخش می‌شود.
+                  هماهنگی تحویل حضوری یا با پیک انجام می‌شود. وسیله‌ای که قرار بود خاک بخورد، دوباره به کار می‌آید.
                 </p>
               </div>
 
@@ -1098,13 +1098,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
 
           <h2 className="text-2xl sm:text-4xl lg:text-5xl font-black text-[#0F172A] tracking-tight leading-tight mb-4 text-balance">
-            چیزی داری که دیگه لازم نداری؟
+            چیزی دارید که دیگر لازم ندارید؟
           </h2>
 
           <p className="text-base sm:text-xl text-[#475569] leading-relaxed mb-8 max-w-xl mx-auto">
-            شاید یکی همین الان در نزدیکی تو منتظرشه.
+            شاید یکی همین الان در نزدیکی شما منتظرش باشد.
             <br />
-            همین امروز اولین هدیه را ثبت کن یا وسایل موجود را ببین.
+            همین امروز اولین هدیه را ثبت کنید یا هدایای موجود را ببینید.
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 w-full sm:w-auto">

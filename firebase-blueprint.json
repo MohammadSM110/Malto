@@ -2,18 +2,18 @@
   "entities": {
     "User": {
       "title": "User",
-      "description": "User profile in the Maalto free giveaway platform",
+      "description": "Public-safe user profile summary in the Maalto free giveaway platform (no exposed PII)",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
         "displayName": { "type": "string", "maxLength": 100 },
         "email": { "type": "string", "maxLength": 150 },
-        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "avatarUrl": { "type": "string", "maxLength": 200000 },
         "city": { "type": "string", "maxLength": 50 },
-        "district": { "type": "string", "maxLength": 50 },
-        "bio": { "type": "string", "maxLength": 300 },
-        "phoneNumber": { "type": "string", "maxLength": 30 },
-        "accountPassword": { "type": "string", "maxLength": 200 },
+        "district": { "type": "string", "maxLength": 60 },
+        "bio": { "type": "string", "maxLength": 500 },
+        "phoneVerified": { "type": "boolean" },
+        "isVerified": { "type": "boolean" },
         "lastLoginAt": { "type": "string", "maxLength": 50 },
         "itemsCount": { "type": "number" },
         "donatedCount": { "type": "number" },
@@ -21,9 +21,30 @@
         "isBlocked": { "type": "boolean" },
         "blockedReason": { "type": "string", "maxLength": 300 },
         "blockedAt": { "type": "string", "maxLength": 50 },
-        "createdAt": { "type": "string", "maxLength": 50 }
+        "isDeleted": { "type": "boolean" },
+        "deletedAt": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
       },
       "required": ["uid", "displayName", "district", "createdAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Strictly private user account information, phone number, address, notification preferences, privacy settings, and impact goals",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "phoneNumber": { "type": "string", "maxLength": 30 },
+        "phoneVerified": { "type": "boolean" },
+        "phoneVerifiedAt": { "type": "string", "maxLength": 50 },
+        "email": { "type": "string", "maxLength": 150 },
+        "address": { "type": "string", "maxLength": 500 },
+        "privacySettings": { "type": "object" },
+        "notificationSettings": { "type": "object" },
+        "impactGoals": { "type": "object" },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["uid", "updatedAt"]
     },
     "GiveawayItem": {
       "title": "GiveawayItem",
@@ -31,26 +52,32 @@
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
-        "title": { "type": "string", "maxLength": 120 },
-        "description": { "type": "string", "maxLength": 1500 },
+        "title": { "type": "string", "maxLength": 150 },
+        "description": { "type": "string", "maxLength": 3000 },
         "category": { "type": "string", "maxLength": 50 },
         "categoryLabel": { "type": "string", "maxLength": 60 },
         "condition": { "type": "string", "enum": ["کاملاً نو", "در حد نو", "سالم", "نیازمند تعمیر"] },
         "city": { "type": "string", "maxLength": 50 },
-        "district": { "type": "string", "maxLength": 50 },
+        "district": { "type": "string", "maxLength": 60 },
         "location": { "type": "string", "maxLength": 120 },
-        "pickupAddress": { "type": "string", "maxLength": 300 },
+        "pickupAddress": { "type": "string", "maxLength": 500 },
         "deliveryMethod": { "type": "string", "enum": ["pickup", "courier", "any"] },
         "deliveryLabel": { "type": "string", "maxLength": 60 },
         "urgentPickup": { "type": "boolean" },
-        "imageUrl": { "type": "string", "maxLength": 1000 },
+        "imageUrl": { "type": "string", "maxLength": 2500000 },
         "images": { "type": "array" },
         "donorId": { "type": "string", "maxLength": 128 },
         "donorName": { "type": "string", "maxLength": 100 },
         "donorBadge": { "type": "string", "maxLength": 60 },
         "viewsCount": { "type": "number" },
         "requestsCount": { "type": "number" },
-        "status": { "type": "string", "enum": ["available", "reserved", "given"] },
+        "status": { "type": "string", "enum": ["available", "pending", "reserved", "given", "inactive", "expired", "rejected"] },
+        "bookCount": { "type": "number" },
+        "estimatedWeightKg": { "type": "number" },
+        "isPaperRecycling": { "type": "boolean" },
+        "rejectionReason": { "type": "string", "maxLength": 500 },
+        "expiresAt": { "type": "string", "maxLength": 50 },
+        "deactivatedAt": { "type": "string", "maxLength": 50 },
         "createdAt": { "type": "string", "maxLength": 50 },
         "updatedAt": { "type": "string", "maxLength": 50 }
       },
@@ -63,28 +90,149 @@
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
         "itemId": { "type": "string", "maxLength": 128 },
-        "itemTitle": { "type": "string", "maxLength": 120 },
-        "itemImageUrl": { "type": "string", "maxLength": 1000 },
+        "itemTitle": { "type": "string", "maxLength": 150 },
+        "itemImageUrl": { "type": "string", "maxLength": 1000000 },
+        "itemCategory": { "type": "string", "maxLength": 50 },
         "requesterId": { "type": "string", "maxLength": 128 },
         "requesterName": { "type": "string", "maxLength": 100 },
         "donorId": { "type": "string", "maxLength": 128 },
         "donorName": { "type": "string", "maxLength": 100 },
         "message": { "type": "string", "maxLength": 1000 },
         "pickupOption": { "type": "string", "enum": ["pickup", "courier", "any"] },
-        "status": { "type": "string", "enum": ["pending", "accepted", "declined", "completed"] },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined", "rejected", "cancelled", "completed"] },
         "createdAt": { "type": "string", "maxLength": 50 },
-        "updatedAt": { "type": "string", "maxLength": 50 }
+        "updatedAt": { "type": "string", "maxLength": 50 },
+        "completedAt": { "type": "string", "maxLength": 50 }
       },
       "required": ["id", "itemId", "itemTitle", "requesterId", "requesterName", "donorId", "message", "status", "createdAt"]
     },
-    "Notification": {
-      "title": "Notification",
-      "description": "Notification for request updates or item messages",
+    "SavedItem": {
+      "title": "SavedItem",
+      "description": "User bookmarked/saved free giveaway item",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
         "userId": { "type": "string", "maxLength": 128 },
-        "type": { "type": "string", "enum": ["new_request", "request_accepted", "request_declined", "item_comment"] },
+        "itemId": { "type": "string", "maxLength": 128 },
+        "itemTitle": { "type": "string", "maxLength": 150 },
+        "itemImageUrl": { "type": "string", "maxLength": 1000000 },
+        "itemCategory": { "type": "string", "maxLength": 50 },
+        "itemCity": { "type": "string", "maxLength": 50 },
+        "itemDistrict": { "type": "string", "maxLength": 60 },
+        "donorName": { "type": "string", "maxLength": 100 },
+        "savedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "userId", "itemId", "itemTitle", "savedAt"]
+    },
+    "RecentlyViewed": {
+      "title": "RecentlyViewed",
+      "description": "Deduplicated user browsing history record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "itemId": { "type": "string", "maxLength": 128 },
+        "itemTitle": { "type": "string", "maxLength": 150 },
+        "itemImageUrl": { "type": "string", "maxLength": 1000000 },
+        "itemCategory": { "type": "string", "maxLength": 50 },
+        "itemCity": { "type": "string", "maxLength": 50 },
+        "itemDistrict": { "type": "string", "maxLength": 60 },
+        "donorName": { "type": "string", "maxLength": 100 },
+        "viewedAt": { "type": "string", "maxLength": 50 },
+        "viewCount": { "type": "number" }
+      },
+      "required": ["id", "userId", "itemId", "itemTitle", "viewedAt"]
+    },
+    "UserReport": {
+      "title": "UserReport",
+      "description": "Violation or misuse report submitted by a user and reviewed by admins",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "reporterId": { "type": "string", "maxLength": 128 },
+        "reporterName": { "type": "string", "maxLength": 100 },
+        "targetType": { "type": "string", "enum": ["item", "user"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "targetTitle": { "type": "string", "maxLength": 150 },
+        "category": { "type": "string", "maxLength": 50 },
+        "categoryLabel": { "type": "string", "maxLength": 80 },
+        "reason": { "type": "string", "maxLength": 500 },
+        "details": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["submitted", "under_review", "resolved", "dismissed"] },
+        "adminResponse": { "type": "string", "maxLength": 1500 },
+        "resolutionSummary": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "reporterId", "targetType", "targetId", "targetTitle", "category", "reason", "status", "createdAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "User support ticket with threaded conversation and resolution history",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 100 },
+        "category": { "type": "string", "maxLength": 50 },
+        "categoryLabel": { "type": "string", "maxLength": 80 },
+        "subject": { "type": "string", "maxLength": 150 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["open", "in_progress", "waiting_user", "resolved", "closed"] },
+        "messages": { "type": "array" },
+        "adminResolution": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "userId", "category", "subject", "description", "status", "messages", "createdAt", "updatedAt"]
+    },
+    "EnvironmentalLog": {
+      "title": "EnvironmentalLog",
+      "description": "User environmental contribution log for book reuse and paper recycling with admin verification",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 100 },
+        "type": { "type": "string", "enum": ["book_donation", "paper_recycling"] },
+        "title": { "type": "string", "maxLength": 150 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "relatedItemId": { "type": "string", "maxLength": 128 },
+        "booksCount": { "type": "number" },
+        "actualWeightKg": { "type": "number" },
+        "estimatedWeightKg": { "type": "number" },
+        "isWeightEstimated": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending_verification", "verified", "rejected"] },
+        "verifiedAt": { "type": "string", "maxLength": 50 },
+        "rejectionReason": { "type": "string", "maxLength": 500 },
+        "contributionDate": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "userId", "type", "title", "booksCount", "estimatedWeightKg", "isWeightEstimated", "status", "contributionDate", "createdAt"]
+    },
+    "ImpactConfig": {
+      "title": "ImpactConfig",
+      "description": "Centrally configured category economic averages and environmental weight defaults managed by admins",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 50 },
+        "categoryEconomicAverages": { "type": "object" },
+        "defaultBookWeightKg": { "type": "number" },
+        "defaultPaperBundleWeightKg": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 100 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "categoryEconomicAverages", "defaultBookWeightKg", "defaultPaperBundleWeightKg", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Notification for request updates, support replies, or report decisions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["new_request", "request_accepted", "request_declined", "request_completed", "item_comment", "support_reply", "report_update", "impact_verified"] },
         "title": { "type": "string", "maxLength": 120 },
         "body": { "type": "string", "maxLength": 500 },
         "itemId": { "type": "string", "maxLength": 128 },
@@ -173,7 +321,11 @@
   "firestore": {
     "/users/{userId}": {
       "schema": "User",
-      "description": "User profiles and donation stats"
+      "description": "Public-safe user profile summaries and donation counters"
+    },
+    "/user_private/{userId}": {
+      "schema": "UserPrivate",
+      "description": "Owner-only private PII, phone verification, address, privacy/notification preferences, and personal impact goals"
     },
     "/admins/{adminId}": {
       "schema": "Admin",
@@ -195,9 +347,33 @@
       "schema": "ItemRequest",
       "description": "Claim and coordination requests between community members"
     },
+    "/saved_items/{savedId}": {
+      "schema": "SavedItem",
+      "description": "Bookmarked giveaway listings scoped to individual users"
+    },
+    "/recently_viewed/{viewId}": {
+      "schema": "RecentlyViewed",
+      "description": "Deduplicated browsing history scoped to individual users"
+    },
+    "/reports/{reportId}": {
+      "schema": "UserReport",
+      "description": "User-submitted moderation reports and admin investigation outcomes"
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": "SupportTicket",
+      "description": "User support tickets, conversation threads, and admin resolutions"
+    },
+    "/environmental_logs/{logId}": {
+      "schema": "EnvironmentalLog",
+      "description": "Book reuse and paper recycling contribution records with admin verification status"
+    },
+    "/impact_config/{configId}": {
+      "schema": "ImpactConfig",
+      "description": "Admin-managed economic category averages and environmental weight estimation defaults"
+    },
     "/notifications/{notificationId}": {
       "schema": "Notification",
-      "description": "In-app notifications for item requests and statuses"
+      "description": "In-app notifications for item requests, support replies, and report resolutions"
     },
     "/categories/{categoryId}": {
       "schema": "Category",

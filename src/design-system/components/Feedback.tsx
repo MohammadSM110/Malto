@@ -165,8 +165,8 @@ export interface ErrorStateProps {
 }
 
 export const ErrorState: React.FC<ErrorStateProps> = ({
-  title = 'خطایی در دریافت اطلاعات رخ داد',
-  message = 'ارتباط با سرور برقرار نشد یا لیست هدایا در دسترس نیست. لطفاً مجدداً تلاش کنید.',
+  title = 'مشکلی در دریافت اطلاعات پیش آمد',
+  message = 'ارتباط برقرار نشد یا لیست هدایا در دسترس نیست. دوباره امتحان کنید.',
   onRetry,
   className,
 }) => {

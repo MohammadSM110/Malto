@@ -138,7 +138,7 @@ export const AdminUsers: React.FC<AdminUsersProps> = () => {
     setBlockReason(
       user.isBlocked
         ? ''
-        : 'تخلف از قوانین سامانه اهدای رایگان یا عدم پایبندی به تحویل کالا'
+        : 'رعایت نکردن قوانین مالتو یا هماهنگ نکردن برای تحویل'
     );
   };
 
@@ -170,15 +170,15 @@ export const AdminUsers: React.FC<AdminUsersProps> = () => {
       setToastMessage({
         type: 'success',
         text: newBlockedState
-          ? `حساب کاربری «${targetName}» با موفقیت مسدود گردید.`
-          : `مسدودیت حساب کاربری «${targetName}» با موفقیت لغو شد.`,
+          ? `حساب «${targetName}» مسدود شد.`
+          : `مسدودیت حساب «${targetName}» برداشته شد.`,
       });
       setTargetUser(null);
     } catch (err) {
       console.error('Error toggling user block status:', err);
       setToastMessage({
         type: 'error',
-        text: 'خطا در ثبت تغییر وضعیت کاربر در پایگاه داده. لطفاً دوباره تلاش نمایید.',
+        text: 'خطا در ذخیره تغییر وضعیت. دوباره امتحان کنید.',
       });
     } finally {
       setIsSubmittingBlock(false);
@@ -276,17 +276,17 @@ export const AdminUsers: React.FC<AdminUsersProps> = () => {
         <div>
           <h2 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
             <Users className="w-5 h-5 text-purple-600" />
-            <span>مدیریت کاربران سامانه</span>
+            <span>مدیریت کاربران</span>
             <span className="text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full">
-              {toPersianNum(users.length)} کاربر در پایگاه داده
+              {toPersianNum(users.length)} کاربر
             </span>
             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
-              <span>داده‌های زنده</span>
+              <span>زنده</span>
             </span>
           </h2>
           <p className="text-xs text-slate-500 mt-1">
-            نظارت بر حساب‌های کاربری، مشخصات تماس، فعالیت و امکان مسدودسازی یا رفع مسدودیت کاربران
+            مشاهده حساب‌ها، اطلاعات تماس و مدیریت دسترسی کاربران
           </p>
         </div>
 
@@ -315,7 +315,7 @@ export const AdminUsers: React.FC<AdminUsersProps> = () => {
                 ? 'bg-amber-50 text-amber-900 hover:bg-amber-100 border-amber-300'
                 : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
             }`}
-            title={showAllPasswords ? 'پنهان‌سازی همه رمزهای عبور' : 'نمایش همه رمزهای عبور کاربران'}
+            title={showAllPasswords ? 'مخفی کردن همه رمزها' : 'نمایش همه رمزها'}
           >
             {showAllPasswords ? (
               <EyeOff className="w-4 h-4 text-amber-700" />
@@ -323,7 +323,7 @@ export const AdminUsers: React.FC<AdminUsersProps> = () => {
               <Eye className="w-4 h-4 text-slate-600" />
             )}
             <span className="hidden sm:inline">
-              {showAllPasswords ? 'پنهان‌سازی رمزها' : 'نمایش همه رمزها'}
+              {showAllPasswords ? 'مخفی کردن رمزها' : 'نمایش رمزها'}
             </span>
           </button>
 
@@ -332,7 +332,7 @@ export const AdminUsers: React.FC<AdminUsersProps> = () => {
             onClick={() => fetchUsers(true)}
             disabled={isRefreshing}
             className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors disabled:opacity-50 flex items-center gap-1.5 text-xs font-medium border border-slate-200"
-            title="به‌روزرسانی فهرست کاربران"
+            title="به‌روزرسانی"
           >
             <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-purple-600' : ''}`} />
             <span className="hidden sm:inline">به‌روزرسانی</span>
@@ -346,12 +346,12 @@ export const AdminUsers: React.FC<AdminUsersProps> = () => {
           { id: 'all', label: 'همه کاربران', count: users.length },
           {
             id: 'active',
-            label: 'کاربران فعال',
+            label: 'فعال',
             count: users.filter((u) => !u.isBlocked).length,
           },
           {
             id: 'blocked',
-            label: 'کاربران مسدودشده',
+            label: 'مسدود',
             count: users.filter((u) => !!u.isBlocked).length,
           },
         ].map((tab) => (
@@ -387,11 +387,11 @@ export const AdminUsers: React.FC<AdminUsersProps> = () => {
         {loading ? (
           <div className="p-12 text-center text-xs text-slate-500 flex flex-col items-center gap-3">
             <RefreshCw className="w-6 h-6 animate-spin text-purple-600" />
-            <span>در حال بارگذاری لحظه‌ای مشخصات کاربران از پایگاه داده فایربیس...</span>
+            <span>در حال دریافت فهرست کاربران...</span>
           </div>
         ) : filteredUsers.length === 0 ? (
           <div className="p-12 text-center text-xs text-slate-500">
-            کاربری با شرایط جستجو و فیلتر انتخابی یافت نشد.
+            کاربری با این فیلتر پیدا نشد.
           </div>
         ) : (
           <>
@@ -403,11 +403,11 @@ export const AdminUsers: React.FC<AdminUsersProps> = () => {
                     <th className="py-3.5 px-4">کاربر</th>
                     <th className="py-3.5 px-4">شماره تلفن</th>
                     <th className="py-3.5 px-4">رمز عبور</th>
-                    <th className="py-3.5 px-4">شهر / منطقه</th>
+                    <th className="py-3.5 px-4">شهر / محله</th>
                     <th className="py-3.5 px-4">آخرین ورود</th>
-                    <th className="py-3.5 px-4 text-center">کالاهای ثبت‌شده</th>
+                    <th className="py-3.5 px-4 text-center">آگهی‌ها</th>
                     <th className="py-3.5 px-4 text-center">وضعیت حساب</th>
-                    <th className="py-3.5 px-4 text-center">عملیات</th>
+                    <th className="py-3.5 px-4 text-center">اقدامات</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -495,7 +495,7 @@ export const AdminUsers: React.FC<AdminUsersProps> = () => {
                               <button
                                 onClick={() => togglePasswordVisibility(user.uid)}
                                 className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-                                title={isPasswordVisible ? 'پنهان‌سازی رمز' : 'نمایش رمز عبور'}
+                                title={isPasswordVisible ? 'مخفی کردن رمز' : 'نمایش رمز'}
                               >
                                 {isPasswordVisible ? (
                                   <EyeOff className="w-3.5 h-3.5 text-amber-600" />
@@ -596,7 +596,7 @@ export const AdminUsers: React.FC<AdminUsersProps> = () => {
                             ) : (
                               <>
                                 <Ban className="w-3.5 h-3.5" />
-                                <span>مسدودسازی</span>
+                                <span>مسدود کردن</span>
                               </>
                             )}
                           </button>
@@ -698,7 +698,7 @@ export const AdminUsers: React.FC<AdminUsersProps> = () => {
                             <button
                               onClick={() => togglePasswordVisibility(user.uid)}
                               className="p-1 rounded text-slate-400 hover:text-slate-700"
-                              title={isPasswordVisible ? 'پنهان‌سازی' : 'نمایش'}
+                              title={isPasswordVisible ? 'مخفی کردن' : 'نمایش'}
                             >
                               {isPasswordVisible ? (
                                 <EyeOff className="w-3.5 h-3.5 text-amber-600" />
@@ -746,12 +746,12 @@ export const AdminUsers: React.FC<AdminUsersProps> = () => {
                         {isBlocked ? (
                           <>
                             <ShieldCheck className="w-3.5 h-3.5" />
-                            <span>رفع مسدودیت کاربر</span>
+                            <span>رفع مسدودیت</span>
                           </>
                         ) : (
                           <>
                             <Ban className="w-3.5 h-3.5" />
-                            <span>مسدودسازی کاربر</span>
+                            <span>مسدود کردن</span>
                           </>
                         )}
                       </button>
@@ -788,12 +788,12 @@ export const AdminUsers: React.FC<AdminUsersProps> = () => {
 
             <div className="text-center space-y-1">
               <h3 className="text-base font-bold text-slate-900">
-                {targetUser.isBlocked ? 'رفع مسدودیت کاربر' : 'مسدودسازی حساب کاربر'}
+                {targetUser.isBlocked ? 'رفع مسدودیت کاربر' : 'مسدود کردن حساب'}
               </h3>
               <p className="text-xs text-slate-500">
                 {targetUser.isBlocked
-                  ? 'با فعال‌سازی مجدد، این کاربر قادر به ثبت کالای اهدایی و ارسال درخواست خواهد بود.'
-                  : 'با مسدودسازی، امکان ثبت کالای جدید یا ارسال درخواست توسط این کاربر مسدود می‌گردد.'}
+                  ? 'با فعال‌سازی دوباره، این کاربر می‌تواند آگهی بگذارد و درخواست بفرستد.'
+                  : 'با مسدود کردن، این کاربر دیگر نمی‌تواند آگهی بگذارد یا درخواست بفرستد.'}
               </p>
             </div>
 
@@ -861,7 +861,7 @@ export const AdminUsers: React.FC<AdminUsersProps> = () => {
                           <button
                             onClick={() => togglePasswordVisibility(targetUser.uid)}
                             className="p-0.5 rounded text-slate-400 hover:text-slate-700"
-                            title={isVisible ? 'پنهان‌سازی' : 'نمایش'}
+                            title={isVisible ? 'مخفی کردن' : 'نمایش'}
                           >
                             {isVisible ? (
                               <EyeOff className="w-3 h-3 text-amber-600" />
@@ -892,14 +892,14 @@ export const AdminUsers: React.FC<AdminUsersProps> = () => {
             {!targetUser.isBlocked && (
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-slate-700 block">
-                  دلیل مسدودسازی حساب:
+                  دلیل مسدود کردن:
                 </label>
                 <textarea
                   id="block-reason-input"
                   rows={3}
                   value={blockReason}
                   onChange={(e) => setBlockReason(e.target.value)}
-                  placeholder="علت مسدودسازی را بنویسید (اختیاری)..."
+                  placeholder="دلیل را بنویسید (اختیاری)..."
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/30 focus:border-rose-500 transition-colors"
                 />
               </div>
@@ -932,12 +932,12 @@ export const AdminUsers: React.FC<AdminUsersProps> = () => {
                 ) : targetUser.isBlocked ? (
                   <>
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>تأیید رفع مسدودیت</span>
+                    <span>رفع مسدودیت</span>
                   </>
                 ) : (
                   <>
                     <Ban className="w-3.5 h-3.5" />
-                    <span>تأیید مسدودسازی</span>
+                    <span>مسدود کردن</span>
                   </>
                 )}
               </button>

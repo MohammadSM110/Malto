@@ -19,6 +19,7 @@ import {
   getAllItemsForAdmin,
   subscribeToAdminItems,
   updateItemStatusForAdmin,
+  updateItem,
   deleteItemForAdmin,
 } from '../../lib/firestoreService.ts';
 import { GiveawayItemDoc, ItemStatus } from '../../types/backend.ts';
@@ -108,24 +109,38 @@ export const AdminItems: React.FC = () => {
     }
   };
 
-  const handleStatusChange = async (itemId: string, newStatus: ItemStatus) => {
+  const statusLabels: Record<ItemStatus, string> = {
+    available: 'موجود',
+    pending: 'در انتظار تایید',
+    reserved: 'رزرو شده',
+    given: 'اهدا شده',
+    inactive: 'غیرفعال',
+    expired: 'منقضی',
+    rejected: 'رد شده',
+  };
+
+  const handleStatusChange = async (itemId: string, newStatus: ItemStatus, rejectionReason?: string) => {
     setUpdatingItemId(itemId);
     try {
-      await updateItemStatusForAdmin(itemId, newStatus);
+      if (newStatus === 'rejected' && rejectionReason) {
+        await updateItem(itemId, { status: 'rejected', rejectionReason });
+      } else {
+        await updateItemStatusForAdmin(itemId, newStatus);
+      }
       setItems((prev) =>
-        prev.map((it) => (it.id === itemId ? { ...it, status: newStatus } : it))
+        prev.map((it) =>
+          it.id === itemId ? { ...it, status: newStatus, ...(rejectionReason ? { rejectionReason } : {}) } : it
+        )
       );
       setToastMessage({
         type: 'success',
-        text: `وضعیت کالا به «${
-          newStatus === 'available' ? 'موجود' : newStatus === 'reserved' ? 'رزرو شده' : 'اهدا شده'
-        }» تغییر یافت.`,
+        text: `وضعیت آگهی به «${statusLabels[newStatus] || newStatus}» تغییر کرد.`,
       });
     } catch (err) {
       console.error('Error updating status:', err);
       setToastMessage({
         type: 'error',
-        text: 'خطا در تغییر وضعیت کالا. لطفاً مجدداً تلاش کنید.',
+        text: 'خطا در تغییر وضعیت. دوباره امتحان کنید.',
       });
     } finally {
       setUpdatingItemId(null);
@@ -151,14 +166,14 @@ export const AdminItems: React.FC = () => {
       setItems((prev) => prev.filter((it) => it.id !== targetId));
       setToastMessage({
         type: 'success',
-        text: `کالای «${targetTitle}» با موفقیت از پایگاه داده مالتو حذف شد.`,
+        text: `«${targetTitle}» حذف شد.`,
       });
       setItemToDelete(null);
     } catch (err) {
       console.error('Error deleting item from admin panel:', err);
       setToastMessage({
         type: 'error',
-        text: 'خطا در حذف کالا از پایگاه داده. لطفاً دوباره تلاش نمایید.',
+        text: 'خطا در حذف آگهی. دوباره امتحان کنید.',
       });
     } finally {
       setIsDeleting(false);
@@ -189,6 +204,13 @@ export const AdminItems: React.FC = () => {
             <span>موجود</span>
           </span>
         );
+      case 'pending':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-sky-50 text-sky-700 border border-sky-200">
+            <Clock className="w-3 h-3" />
+            <span>در انتظار تایید</span>
+          </span>
+        );
       case 'reserved':
         return (
           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
@@ -201,6 +223,24 @@ export const AdminItems: React.FC = () => {
           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
             <Check className="w-3 h-3" />
             <span>اهدا شده</span>
+          </span>
+        );
+      case 'inactive':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-500 border border-slate-200">
+            <span>غیرفعال</span>
+          </span>
+        );
+      case 'expired':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-orange-50 text-orange-700 border border-orange-200">
+            <span>منقضی</span>
+          </span>
+        );
+      case 'rejected':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 text-rose-700 border border-rose-200">
+            <span>رد شده</span>
           </span>
         );
       default:
@@ -246,17 +286,17 @@ export const AdminItems: React.FC = () => {
         <div>
           <h2 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
             <Package className="w-5 h-5 text-amber-600" />
-            <span>مدیریت کالاهای اهدایی</span>
+            <span>مدیریت آگهی‌ها</span>
             <span className="text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full">
-              {toPersianNum(items.length)} کالا در پایگاه داده
+              {toPersianNum(items.length)} آگهی
             </span>
             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
-              <span>همگام‌سازی لحظه‌ای</span>
+              <span>زنده</span>
             </span>
           </h2>
           <p className="text-xs text-slate-500 mt-1">
-            مشاهده، جستجو، تغییر وضعیت و امکان حذف مستقیم کالاها از پایگاه داده به صورت واقعی
+            مشاهده، جستجو، تغییر وضعیت یا حذف آگهی‌ها
           </p>
         </div>
 
@@ -271,7 +311,7 @@ export const AdminItems: React.FC = () => {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="جستجو در عنوان، دسته، شهر یا اهداکننده..."
+              placeholder="جستجو در عنوان، دسته، شهر یا نام اهداکننده..."
               className="w-full bg-slate-50 border border-slate-200 rounded-xl pr-9 pl-3 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition-colors"
             />
           </div>
@@ -281,7 +321,7 @@ export const AdminItems: React.FC = () => {
             onClick={() => fetchItems(true)}
             disabled={isRefreshing}
             className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors disabled:opacity-50 flex items-center gap-1.5 text-xs font-medium"
-            title="به‌روزرسانی فهرست کالاها"
+            title="به‌روزرسانی"
           >
             <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-amber-600' : ''}`} />
             <span className="hidden sm:inline">به‌روزرسانی</span>
@@ -292,11 +332,16 @@ export const AdminItems: React.FC = () => {
       {/* Filter Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         {[
-          { id: 'all', label: 'همه کالاها', count: items.length },
+          { id: 'all', label: 'همه', count: items.length },
           {
             id: 'available',
-            label: 'موجود برای اهدا',
+            label: 'موجود',
             count: items.filter((i) => i.status === 'available').length,
+          },
+          {
+            id: 'pending',
+            label: 'در انتظار تایید',
+            count: items.filter((i) => i.status === 'pending').length,
           },
           {
             id: 'reserved',
@@ -307,6 +352,21 @@ export const AdminItems: React.FC = () => {
             id: 'given',
             label: 'اهدا شده',
             count: items.filter((i) => i.status === 'given').length,
+          },
+          {
+            id: 'inactive',
+            label: 'غیرفعال',
+            count: items.filter((i) => i.status === 'inactive').length,
+          },
+          {
+            id: 'expired',
+            label: 'منقضی',
+            count: items.filter((i) => i.status === 'expired').length,
+          },
+          {
+            id: 'rejected',
+            label: 'رد شده',
+            count: items.filter((i) => i.status === 'rejected').length,
           },
         ].map((tab) => (
           <button
@@ -341,11 +401,11 @@ export const AdminItems: React.FC = () => {
         {loading ? (
           <div className="p-12 text-center text-xs text-slate-500 flex flex-col items-center gap-3">
             <RefreshCw className="w-6 h-6 animate-spin text-amber-600" />
-            <span>در حال بارگذاری لحظه‌ای فهرست کالاها از پایگاه داده فایربیس...</span>
+            <span>در حال دریافت آگهی‌ها...</span>
           </div>
         ) : filteredItems.length === 0 ? (
           <div className="p-12 text-center text-xs text-slate-500">
-            کالایی با شرایط جستجو و فیلتر انتخابی یافت نشد.
+            آگهی‌ای با این فیلتر پیدا نشد.
           </div>
         ) : (
           <>
@@ -354,13 +414,13 @@ export const AdminItems: React.FC = () => {
               <table id="admin-items-table" className="w-full text-right text-xs">
                 <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-medium">
                   <tr>
-                    <th className="py-3.5 px-4">کالا</th>
+                    <th className="py-3.5 px-4">آگهی</th>
                     <th className="py-3.5 px-4">دسته‌بندی</th>
                     <th className="py-3.5 px-4">شهر و محله</th>
                     <th className="py-3.5 px-4">تاریخ ثبت</th>
                     <th className="py-3.5 px-4 text-center">وضعیت</th>
                     <th className="py-3.5 px-4 text-center">تغییر وضعیت</th>
-                    <th className="py-3.5 px-4 text-center">عملیات</th>
+                    <th className="py-3.5 px-4 text-center">اقدامات</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -428,11 +488,11 @@ export const AdminItems: React.FC = () => {
 
                         {/* Status Switcher Actions */}
                         <td className="py-3 px-4 text-center">
-                          <div className="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                          <div className="inline-flex flex-wrap items-center justify-center gap-1 bg-slate-100 p-1 rounded-xl">
                             <button
                               onClick={() => handleStatusChange(item.id, 'available')}
                               disabled={isUpdating || item.status === 'available'}
-                              title="تغییر وضعیت به موجود"
+                              title="تایید / تغییر وضعیت به موجود"
                               className={`px-2 py-1 rounded-lg text-[11px] font-medium transition-colors ${
                                 item.status === 'available'
                                   ? 'bg-emerald-600 text-white'
@@ -465,6 +525,24 @@ export const AdminItems: React.FC = () => {
                             >
                               اهدا
                             </button>
+                            <button
+                              onClick={() =>
+                                handleStatusChange(
+                                  item.id,
+                                  'rejected',
+                                  'مغایرت با قوانین انتشار رایگان در مالتو'
+                                )
+                              }
+                              disabled={isUpdating || item.status === 'rejected'}
+                              title="رد کردن آگهی"
+                              className={`px-2 py-1 rounded-lg text-[11px] font-medium transition-colors ${
+                                item.status === 'rejected'
+                                  ? 'bg-rose-600 text-white'
+                                  : 'text-rose-600 hover:bg-rose-50'
+                              }`}
+                            >
+                              رد
+                            </button>
                           </div>
                         </td>
 
@@ -474,7 +552,7 @@ export const AdminItems: React.FC = () => {
                             <button
                               id={`preview-item-btn-${item.id}`}
                               onClick={() => setPreviewItem(item)}
-                              title="مشاهده جزئیات کالا"
+                              title="جزئیات آگهی"
                               className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
                             >
                               <Eye className="w-4 h-4" />
@@ -482,7 +560,7 @@ export const AdminItems: React.FC = () => {
                             <button
                               id={`delete-item-btn-${item.id}`}
                               onClick={() => requestDeleteItem(item)}
-                              title="حذف کامل کالا از پایگاه داده"
+                              title="حذف آگهی"
                               className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-colors"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -557,6 +635,20 @@ export const AdminItems: React.FC = () => {
                       >
                         اهدا
                       </button>
+                      <button
+                        onClick={() =>
+                          handleStatusChange(
+                            item.id,
+                            'rejected',
+                            'مغایرت با قوانین انتشار رایگان در مالتو'
+                          )
+                        }
+                        className={`px-2 py-0.5 rounded text-[10px] ${
+                          item.status === 'rejected' ? 'bg-rose-600 text-white' : 'text-rose-600'
+                        }`}
+                      >
+                        رد
+                      </button>
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -572,7 +664,7 @@ export const AdminItems: React.FC = () => {
                         className="px-2.5 py-1 rounded-lg text-rose-600 bg-rose-50 hover:bg-rose-100 flex items-center gap-1 text-[11px] font-medium"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        <span>حذف کالا</span>
+                        <span>حذف</span>
                       </button>
                     </div>
                   </div>
@@ -597,10 +689,10 @@ export const AdminItems: React.FC = () => {
 
             <div className="text-center space-y-1">
               <h3 className="text-base font-bold text-slate-900">
-                حذف کالا از پایگاه داده
+                حذف آگهی
               </h3>
               <p className="text-xs text-slate-500">
-                آیا از حذف دائم این کالا از سامانه مالتو اطمینان دارید؟
+                از حذف این آگهی مطمئن هستید؟
               </p>
             </div>
 
@@ -626,7 +718,7 @@ export const AdminItems: React.FC = () => {
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-200/70 text-amber-800 text-[11px] flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
               <span>
-                توجه: این اقدام غیرقابل بازگشت است و کالا فوراً از صفحه اصلی، کاوش و دیتابیس حذف خواهد شد.
+                این کار قابل برگشت نیست و آگهی بلافاصله حذف می‌شود.
               </span>
             </div>
 
@@ -653,7 +745,7 @@ export const AdminItems: React.FC = () => {
                 ) : (
                   <>
                     <Trash2 className="w-3.5 h-3.5" />
-                    <span>تأیید و حذف دائم</span>
+                    <span>حذف آگهی</span>
                   </>
                 )}
               </button>
@@ -673,7 +765,7 @@ export const AdminItems: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
                 <Package className="w-4 h-4 text-amber-600" />
-                <span>مشاهده مشخصات کامل کالا</span>
+                <span>جزئیات آگهی</span>
               </h3>
               <button
                 onClick={() => setPreviewItem(null)}
@@ -701,7 +793,7 @@ export const AdminItems: React.FC = () => {
                     {previewItem.categoryLabel || previewItem.category}
                   </span>
                   <span className="text-xs text-slate-500">•</span>
-                  <span className="text-xs text-slate-600">وضعیت فیزیکی: {previewItem.condition}</span>
+                  <span className="text-xs text-slate-600">وضعیت: {previewItem.condition}</span>
                 </div>
               </div>
 
@@ -746,7 +838,7 @@ export const AdminItems: React.FC = () => {
                   className="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 flex items-center gap-1.5"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  <span>حذف این کالا</span>
+                  <span>حذف آگهی</span>
                 </button>
                 <button
                   onClick={() => setPreviewItem(null)}

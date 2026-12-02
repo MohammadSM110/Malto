@@ -55,8 +55,8 @@ export const DonateModal: React.FC<DonateModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="اهدا کردن کالا در مالتو"
-      subtitle="وسایل سالم خود را رایگان به چرخه زندگی برگردانید"
+      title="ثبت هدیه در مالتو"
+      subtitle="وسایل سالمتان را رایگان به دست دیگران برسانید"
       maxWidth="md"
     >
       {isSuccess ? (
@@ -64,24 +64,24 @@ export const DonateModal: React.FC<DonateModalProps> = ({
           <div className="w-14 h-14 rounded-full bg-[#DCFCE7] text-[#16A34A] flex items-center justify-center">
             <CheckCircle2 size={32} />
           </div>
-          <h3 className="text-base font-bold text-[#0F172A]">هدیه شما با موفقیت ثبت شد!</h3>
+          <h3 className="text-base font-bold text-[#0F172A]">هدیه شما ثبت شد!</h3>
           <p className="text-xs text-[#64748B]">
-            به‌زودی در فید مالتو نمایش داده می‌شود و متقاضیان می‌توانند برای دریافت آن پیام ارسال کنند.
+            آگهی شما به زودی نمایش داده می‌شود و متقاضیان می‌توانند پیام بفرستند.
           </p>
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <Input
-            label="عنوان وسیله یا کالا"
-            placeholder="مثلاً: دوچرخه کوهستان، لباس نوزادی، کتاب‌های رمان..."
+            label="عنوان وسیله"
+            placeholder="مثلاً: دوچرخه کوهستان، لباس نوزادی، کتاب رمان..."
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             required
           />
 
           <Textarea
-            label="توضیحات و شرایط کالا"
-            placeholder="درباره میزان سلامت وسیله، قطعات همراه و نحوه تحویل توضیح دهید..."
+            label="توضیحات و شرایط"
+            placeholder="درباره سلامت وسیله، وسایل همراه و نحوه تحویل بنویسید..."
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={3}
@@ -136,7 +136,7 @@ export const DonateModal: React.FC<DonateModalProps> = ({
           </div>
 
           <Button type="submit" variant="primary" fullWidth className="mt-2">
-            ثبت رایگان و اهدا به دیگران
+            ثبت رایگان هدیه
           </Button>
         </form>
       )}

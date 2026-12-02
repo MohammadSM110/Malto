@@ -282,8 +282,8 @@ export const HeroCardStack: React.FC<HeroCardStackProps> = ({
             <button
               type="button"
               onClick={onDismiss}
-              aria-label="بستن موقت محبوب‌ترین‌ها"
-              title="بستن موقت"
+              aria-label="بستن این بخش"
+              title="بستن"
               className="w-6 h-6 rounded-full flex items-center justify-center text-[#94A3B8] hover:text-[#0F172A] hover:bg-[#E2E8F0]/70 transition-colors cursor-pointer"
             >
               <X size={14} />
@@ -356,8 +356,8 @@ export const HeroCardStack: React.FC<HeroCardStackProps> = ({
             <button
               type="button"
               onClick={onDismiss}
-              aria-label="بستن موقت محبوب‌ترین‌ها"
-              title="بستن موقت"
+              aria-label="بستن این بخش"
+              title="بستن"
               className="w-6 h-6 rounded-full flex items-center justify-center text-[#94A3B8] hover:text-[#0F172A] hover:bg-[#E2E8F0]/70 transition-colors cursor-pointer"
             >
               <X size={14} />

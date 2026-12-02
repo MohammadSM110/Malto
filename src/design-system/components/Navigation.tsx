@@ -63,7 +63,7 @@ export const FeedHeader: React.FC<FeedHeaderProps> = ({
               'flex items-center gap-1.5 text-xs text-[#64748B] w-fit',
               onLocationClick && 'cursor-pointer hover:text-[#2563EB] transition-colors group'
             )}
-            title="مشاهده کالاهای این شهر در صفحه کاوش"
+            title="دیدن وسایل این شهر در کاوش"
           >
             <MapPin size={14} className="text-[#64748B] group-hover:text-[#2563EB] shrink-0 transition-colors" />
             <span className="group-hover:underline">{location}</span>
@@ -98,7 +98,7 @@ export const FeedHeader: React.FC<FeedHeaderProps> = ({
                 ? 'bg-[#EFF6FF] text-[#2563EB] border-[#BFDBFE]'
                 : 'bg-white hover:bg-[#F1F5F9] text-[#334155] hover:text-[#2563EB] border-[#E2E8F0]'
             )}
-            title={isAuthenticated ? 'پروفایل کاربری / خروج' : 'ورود به حساب کاربری'}
+            title={isAuthenticated ? 'پروفایل و خروج' : 'ورود به حساب'}
             aria-label="ورود و حساب کاربری"
           >
             <DoorOpen size={19} />
@@ -234,7 +234,7 @@ export const Header: React.FC<HeaderProps> = ({
               className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold bg-[#2563EB] text-white px-3.5 py-2 rounded-xl hover:bg-[#1D4ED8] transition-colors shadow-xs"
             >
               <Plus size={16} />
-              <span>ثبت هدیه رایگان</span>
+              <span>ثبت هدیه</span>
             </button>
           )}
 
@@ -244,7 +244,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={onToggleLang}
               className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#475569] hover:text-[#0F172A] hover:bg-[#F1F5F9] rounded-xl border border-transparent hover:border-[#E2E8F0] transition-colors"
-              title="تغییر جهت و زبان (آزمایش RTL/LTR)"
+              title="تغییر زبان و جهت"
             >
               <Globe size={15} />
               <span className="font-mono uppercase">{currentLang === 'fa' ? 'FA (RTL)' : 'EN (LTR)'}</span>
@@ -288,7 +288,7 @@ export const Header: React.FC<HeaderProps> = ({
               className="flex items-center gap-1.5 text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#334155] hover:text-[#0F172A] px-3 py-2 rounded-xl border border-[#CBD5E1] shadow-2xs transition-colors cursor-pointer"
             >
               <LogIn size={15} className="text-[#2563EB]" />
-              <span className="font-bold">ورود / هویت</span>
+              <span className="font-bold">ورود یا ثبت‌نام</span>
             </button>
           )}
         </div>

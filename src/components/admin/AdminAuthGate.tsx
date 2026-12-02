@@ -8,7 +8,6 @@ import {
   Eye,
   EyeOff,
   Loader2,
-  Key,
 } from 'lucide-react';
 import { toEnglishDigits } from '../../utils/phoneUtils.ts';
 import { getApiUrl } from '../../lib/api.ts';
@@ -124,11 +123,11 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ children, onNaviga
     const cleanPassword = toEnglishDigits(rawPassword.trim());
 
     if (!rawUsername) {
-      setError('لطفاً نام کاربری مدیر را وارد کنید.');
+      setError('نام کاربری مدیر را وارد کنید.');
       return;
     }
     if (!rawPassword && !cleanPassword) {
-      setError('لطفاً رمز عبور مدیر را وارد کنید.');
+      setError('رمز عبور مدیر را وارد کنید.');
       return;
     }
 
@@ -159,7 +158,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ children, onNaviga
           setError(null);
           return;
         } else if (res.status === 429) {
-          setError(data.error || 'تعداد تلاش‌های ناموفق بیش از حد مجاز است.');
+          setError(data.error || 'تعداد تلاش‌ها زیاد بود. کمی بعد دوباره امتحان کنید.');
           return;
         }
       }
@@ -183,7 +182,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ children, onNaviga
         return;
       }
 
-      setError('نام کاربری یا رمز عبور وارد شده اشتباه است.');
+      setError('نام کاربری یا رمز عبور اشتباه است.');
     } catch (err: any) {
       console.warn('Admin API unreachable, checking local test credentials fallback:', err);
       // Client-side fallback check when API cannot be reached
@@ -205,7 +204,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ children, onNaviga
         return;
       }
 
-      setError('نام کاربری یا رمز عبور وارد شده اشتباه است.');
+      setError('نام کاربری یا رمز عبور اشتباه است.');
     } finally {
       setIsLoading(false);
     }
@@ -217,7 +216,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ children, onNaviga
       <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-xs">
         <div className="flex items-center gap-2">
           <Loader2 className="w-5 h-5 animate-spin text-emerald-500" />
-          <span>در حال بررسی اعتبار نشست مدیریت...</span>
+          <span>در حال بررسی نشست مدیریت...</span>
         </div>
       </div>
     );
@@ -263,10 +262,10 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ children, onNaviga
             <span>پنل مدیریت مالتو</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-            ورود اختصاصی به پنل مدیریت
+            ورود به پنل مدیریت
           </h1>
           <p className="text-slate-400 text-xs sm:text-sm mt-2 leading-relaxed">
-            این بخش منحصراً در اختیار مدیران سیستم قرار دارد. جهت دسترسی، نام کاربری و رمز عبور معتبر مدیر را وارد کنید.
+            این بخش فقط برای مدیران است. نام کاربری و رمز عبور خود را وارد کنید.
           </p>
         </div>
 
@@ -285,7 +284,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ children, onNaviga
         <form onSubmit={handleAdminLogin} className="space-y-4">
           <div>
             <label className="text-xs font-semibold text-slate-300 block mb-1.5">
-              نام کاربری مدیر (Username)
+              نام کاربری
             </label>
             <div className="relative">
               <div className="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-slate-500">
@@ -299,7 +298,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ children, onNaviga
                   setUsername(e.target.value);
                   if (error) setError(null);
                 }}
-                placeholder="مثلاً: admin"
+                placeholder="نام کاربری"
                 dir="ltr"
                 autoComplete="username"
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl pr-10 pl-3 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 transition-colors font-mono"
@@ -309,7 +308,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ children, onNaviga
 
           <div>
             <label className="text-xs font-semibold text-slate-300 block mb-1.5">
-              رمز عبور مدیر (Password)
+              رمز عبور
             </label>
             <div className="relative">
               <div className="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-slate-500">
@@ -323,7 +322,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ children, onNaviga
                   setPassword(e.target.value);
                   if (error) setError(null);
                 }}
-                placeholder="رمز عبور حساب مدیریت"
+                placeholder="رمز عبور"
                 dir="ltr"
                 autoComplete="current-password"
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl pr-10 pl-10 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 transition-colors font-mono"
@@ -332,7 +331,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ children, onNaviga
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500 hover:text-slate-300 cursor-pointer"
-                title={showPassword ? 'مخفی‌سازی رمز' : 'نمایش رمز'}
+                title={showPassword ? 'مخفی کردن رمز' : 'نمایش رمز'}
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -348,47 +347,16 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ children, onNaviga
             {isLoading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>در حال بررسی اطلاعات مدیریت...</span>
+                <span>در حال ورود...</span>
               </>
             ) : (
               <>
                 <ShieldCheck className="w-4 h-4" />
-                <span>ورود امن به پنل مدیریت</span>
+                <span>ورود به پنل مدیریت</span>
               </>
             )}
           </button>
 
-          {/* Quick-fill helper button for local testing */}
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={() => {
-                setUsername('admin');
-                setPassword('MaaltoAdmin#2026!');
-                setError(null);
-              }}
-              className="w-full py-2 px-3 bg-slate-800/70 hover:bg-slate-800 text-emerald-400 hover:text-emerald-300 border border-slate-700/60 rounded-xl text-[11px] font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
-            >
-              <Key className="w-3.5 h-3.5" />
-              <span>درج خودکار مشخصات معتبر تستی (admin / MaaltoAdmin#2026!)</span>
-            </button>
-          </div>
-
-          {/* Developer test credentials guidance card */}
-          <div className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-xl text-[11px] text-slate-400 space-y-1">
-            <div className="font-semibold text-slate-300 flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-              <span>مشخصات معتبر ورود به پنل مدیریت:</span>
-            </div>
-            <div className="flex items-center justify-between text-[11px] pt-1">
-              <span>نام کاربری:</span>
-              <span className="font-mono text-emerald-400 font-bold" dir="ltr">admin</span>
-            </div>
-            <div className="flex items-center justify-between text-[11px]">
-              <span>رمز عبور پیش‌فرض:</span>
-              <span className="font-mono text-emerald-400 font-bold" dir="ltr">MaaltoAdmin#2026!</span>
-            </div>
-          </div>
         </form>
 
         {/* Back to Home button */}
@@ -399,7 +367,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({ children, onNaviga
             onClick={onNavigateHome}
             className="text-xs text-slate-400 hover:text-emerald-400 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <span>بازگشت به وبسایت اصلی مالتو</span>
+            <span>بازگشت به مالتو</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>

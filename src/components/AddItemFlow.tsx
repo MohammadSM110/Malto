@@ -9,7 +9,7 @@ import { ExploreItem, EXPLORE_CATEGORIES, DISTRICTS } from '../data/exploreData.
 import { IRANIAN_CITIES, getDistrictsForCity } from '../data/locationsData.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { uploadItemPhoto, fileToOptimizedDataUrl } from '../lib/storage.ts';
-import { createItem } from '../lib/firestoreService.ts';
+import { createItem, updateItem } from '../lib/firestoreService.ts';
 import { GiveawayItemDoc } from '../types/backend.ts';
 import {
   Upload,
@@ -66,6 +66,7 @@ export interface AddItemFlowProps {
   onClose: () => void;
   onSuccess: (createdItem: ExploreItem) => void;
   onViewItem?: (item: ExploreItem) => void;
+  editingItem?: GiveawayItemDoc | null;
 }
 
 // Preset high quality donation photos for rapid evaluation
@@ -111,23 +112,23 @@ const CONDITION_OPTIONS: Array<{
 }> = [
   {
     id: 'کاملاً نو',
-    label: 'کاملاً نو و آکبند',
-    desc: 'کالا استفاده نشده یا دارای بسته‌بندی اولیه است.',
+    label: 'کاملاً نو',
+    desc: 'استفاده نشده یا در بسته‌بندی اولیه است.',
   },
   {
     id: 'در حد نو',
     label: 'در حد نو',
-    desc: 'بسیار تمیز و کم‌استفاده، بدون خط و خش یا ایراد ظاهری.',
+    desc: 'بسیار تمیز و کم‌استفاده، بدون خط و خش.',
   },
   {
     id: 'سالم',
-    label: 'سالم و قابل استفاده',
-    desc: 'کارکرد عادی دارد و علائم استفاده معمول روی آن دیده می‌شود.',
+    label: 'سالم',
+    desc: 'سالم و قابل استفاده با نشانه استفاده معمول.',
   },
   {
     id: 'نیازمند تعمیر',
     label: 'نیازمند تعمیر جزئی',
-    desc: 'کالا با تعمیر کوچک یا سرویس ساده دوباره کاملاً کاربردی می‌شود.',
+    desc: 'با یک تعمیر یا سرویس کوچک کاملاً قابل استفاده می‌شود.',
   },
 ];
 
@@ -138,18 +139,18 @@ const DELIVERY_OPTIONS: Array<{
 }> = [
   {
     id: 'pickup',
-    label: 'تحویل حضوری رایگان',
-    desc: 'دریافت‌کننده به صورت حضوری به نشانی هماهنگ‌شده مراجعه می‌کند.',
+    label: 'تحویل حضوری',
+    desc: 'گیرنده با هماهنگی برای تحویل می‌آید.',
   },
   {
     id: 'courier',
-    label: 'ارسال با پیک / پست',
-    desc: 'هماهنگی و هزینه ارسال با باربری یا پیک با توافق طرفین انجام می‌شود.',
+    label: 'ارسال با پیک یا پست',
+    desc: 'هماهنگی و هزینه ارسال با توافق دو طرف است.',
   },
   {
     id: 'any',
-    label: 'توافقی در گفت‌وگو',
-    desc: 'شیوه تحویل پس از ثبت درخواست در چت خصوصی مشخص می‌گردد.',
+    label: 'توافقی',
+    desc: 'روش تحویل پس از ثبت درخواست در گفتگو مشخص می‌شود.',
   },
 ];
 
@@ -157,7 +158,9 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
   onClose,
   onSuccess,
   onViewItem,
+  editingItem,
 }) => {
+  const isEditMode = Boolean(editingItem);
   // Wizard steps: 1 = Media & Title, 2 = Category & Description, 3 = Location & Delivery, 4 = Review & Submit
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(1);
 
@@ -165,18 +168,37 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
   const { currentUser, userProfile, isAuthenticated, requireAuth } = useAuth();
 
   // Form State
-  const [images, setImages] = useState<string[]>([]);
+  const [images, setImages] = useState<string[]>(
+    editingItem?.images && editingItem.images.length > 0
+      ? editingItem.images
+      : editingItem?.imageUrl
+      ? [editingItem.imageUrl]
+      : []
+  );
   const [rawFiles, setRawFiles] = useState<File[]>([]);
-  const [title, setTitle] = useState('');
-  const [category, setCategory] = useState<string>('home');
-  const [condition, setCondition] = useState<'سالم' | 'کاملاً نو' | 'در حد نو' | 'نیازمند تعمیر'>('در حد نو');
-  const [description, setDescription] = useState('');
-  const [city, setCity] = useState('تهران');
-  const [district, setDistrict] = useState('شهرک غرب');
-  const [pickupAddress, setPickupAddress] = useState('');
-  const [deliveryMethod, setDeliveryMethod] = useState<'pickup' | 'courier' | 'any'>('pickup');
-  const [urgentPickup, setUrgentPickup] = useState(false);
-  const [confirmedTerms, setConfirmedTerms] = useState(false);
+  const [title, setTitle] = useState(editingItem?.title || '');
+  const [category, setCategory] = useState<string>(editingItem?.category || 'home');
+  const [condition, setCondition] = useState<'سالم' | 'کاملاً نو' | 'در حد نو' | 'نیازمند تعمیر'>(
+    editingItem?.condition || 'در حد نو'
+  );
+  const [description, setDescription] = useState(editingItem?.description || '');
+  const [city, setCity] = useState(editingItem?.city || userProfile?.city || 'تهران');
+  const [district, setDistrict] = useState(editingItem?.district || 'شهرک غرب');
+  const [pickupAddress, setPickupAddress] = useState(editingItem?.pickupAddress || '');
+  const [deliveryMethod, setDeliveryMethod] = useState<'pickup' | 'courier' | 'any'>(
+    editingItem?.deliveryMethod || 'pickup'
+  );
+  const [urgentPickup, setUrgentPickup] = useState(Boolean(editingItem?.urgentPickup));
+  const [bookCount, setBookCount] = useState<string>(
+    editingItem?.bookCount ? String(editingItem.bookCount) : '1'
+  );
+  const [estimatedWeightKg, setEstimatedWeightKg] = useState<string>(
+    editingItem?.estimatedWeightKg ? String(editingItem.estimatedWeightKg) : ''
+  );
+  const [isPaperRecycling, setIsPaperRecycling] = useState<boolean>(
+    Boolean(editingItem?.isPaperRecycling)
+  );
+  const [confirmedTerms, setConfirmedTerms] = useState(isEditMode);
 
   // Validation State
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
@@ -223,40 +245,40 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
 
     if (step === 1) {
       if (images.length === 0) {
-        newErrors.images = 'حداقل یک تصویر برای معرفی کالا ضروری است.';
+        newErrors.images = 'حداقل یک عکس انتخاب کنید.';
       }
       if (!title.trim()) {
-        newErrors.title = 'لطفاً عنوان وسیله یا کالا را وارد کنید.';
+        newErrors.title = 'عنوان هدیه را وارد کنید.';
       } else if (title.trim().length < 5) {
-        newErrors.title = 'عنوان باید حداقل شامل ۵ حرف باشد.';
+        newErrors.title = 'عنوان باید حداقل ۵ حرف باشد.';
       } else if (title.trim().length > 80) {
-        newErrors.title = 'عنوان نباید بیش از ۸۰ کاراکتر باشد.';
+        newErrors.title = 'عنوان نباید بیشتر از ۸۰ کاراکتر باشد.';
       }
     }
 
     if (step === 2) {
       if (!category) {
-        newErrors.category = 'لطفاً یک دسته‌بندی برای کالا مشخص کنید.';
+        newErrors.category = 'دسته‌بندی را انتخاب کنید.';
       }
       if (!description.trim()) {
-        newErrors.description = 'توضیحات کالا ضروری است تا متقاضیان از وضعیت آن مطلع شوند.';
+        newErrors.description = 'توضیحات را بنویسید تا متقاضیان با وضعیت وسیله آشنا شوند.';
       } else if (description.trim().length < 15) {
-        newErrors.description = 'لطفاً توضیحات کامل‌تری بنویسید (حداقل ۱۵ حرف).';
+        newErrors.description = 'توضیحات باید حداقل ۱۵ حرف باشد.';
       }
     }
 
     if (step === 3) {
       if (!city.trim()) {
-        newErrors.city = 'انتخاب شهر ضروری است.';
+        newErrors.city = 'شهر را انتخاب کنید.';
       }
       if (!district.trim()) {
-        newErrors.district = 'لطفاً نام محله یا منطقه تقریبی را انتخاب کنید.';
+        newErrors.district = 'محله را انتخاب کنید.';
       }
     }
 
     if (step === 4) {
       if (!confirmedTerms) {
-        newErrors.confirmedTerms = 'برای ثبت نهایی، پذیرش قانون اهدای ۱۰۰٪ رایگان الزامی است.';
+        newErrors.confirmedTerms = 'تایید قانون اهدای ۱۰۰٪ رایگان لازم است.';
       }
     }
 
@@ -372,8 +394,8 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
 
     if (!isAuthenticated) {
       requireAuth({
-        title: 'ورود به حساب برای انتشار هدیه',
-        description: 'برای ثبت هدیه و ارتباط متقاضیان با شما، لطفاً وارد حساب کاربری خود شوید.',
+        title: 'ورود برای ثبت هدیه',
+        description: 'برای ثبت آگهی و ارتباط با متقاضیان، وارد حسابتان شوید.',
         actionType: 'create_giveaway',
         onAuthenticated: () => {
           handleFinalSubmit();
@@ -390,7 +412,7 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
     const categoryObj = availableCategories.find((c) => c.id === category);
     const deliveryLabel =
       DELIVERY_OPTIONS.find((d) => d.id === deliveryMethod)?.label ||
-      'تحویل حضوری رایگان';
+      'تحویل حضوری';
 
     const donorDisplayName = userProfile?.displayName || currentUser?.displayName || 'اهداکننده مالتو';
 
@@ -430,7 +452,16 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
         finalImageUrls.push('/images/items/study-table.jpg');
       }
 
-      // 2. Real Firestore document creation
+      const parsedBookCount =
+        category === 'books' && !isPaperRecycling
+          ? Math.max(1, parseInt(bookCount || '1', 10) || 1)
+          : undefined;
+      const parsedWeightKg =
+        category === 'books' && estimatedWeightKg.trim()
+          ? Math.max(0.1, parseFloat(estimatedWeightKg) || 0)
+          : undefined;
+
+      // 2. Real Firestore document creation or update
       const itemPayload: any = {
         title: title.trim(),
         description: description.trim(),
@@ -449,19 +480,25 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
         donorName: donorDisplayName,
         donorBadge: userProfile && userProfile.donatedCount > 2 ? 'اهداکننده فعال جامعه' : 'کاربر تاییدشده مالتو',
         donorJoined: '۱۴۰۳',
-        donorDonatedCount: (userProfile?.donatedCount || 0) + 1,
+        donorDonatedCount: editingItem?.donorDonatedCount || (userProfile?.donatedCount || 0) + 1,
         donorResponseTime: 'زیر ۳۰ دقیقه',
         donorRating: '۵.۰',
-        viewsCount: 1,
-        requestsCount: 0,
-        status: 'available',
+        viewsCount: editingItem?.viewsCount || 1,
+        requestsCount: editingItem?.requestsCount || 0,
+        status: editingItem?.status || 'available',
+        bookCount: parsedBookCount,
+        estimatedWeightKg: parsedWeightKg,
+        isPaperRecycling: category === 'books' ? isPaperRecycling : false,
         specs: [
           { label: 'وضعیت کارکرد', value: condition },
           { label: 'شهر / محدوده', value: `${city} - ${district}` },
           { label: 'نحوه تحویل', value: deliveryLabel },
           { label: 'مدل عرضه', value: '۱۰۰٪ اهدای رایگان' },
         ],
-        createdAt: new Date().toISOString(),
+        createdAt: editingItem?.createdAt || new Date().toISOString(),
+        expiresAt:
+          editingItem?.expiresAt ||
+          new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString(),
       };
 
       // Only add pickupAddress if user provided non-empty value
@@ -469,35 +506,45 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
         itemPayload.pickupAddress = pickupAddress.trim();
       }
 
-      // Create item in database with timeout protection
-      const createPromise = createItem(itemPayload as Omit<GiveawayItemDoc, 'id'>, itemId);
-      const timeoutPromise = new Promise<GiveawayItemDoc>((resolve) => {
-        setTimeout(() => {
-          resolve({
-            ...itemPayload,
-            id: itemId,
-            viewsCount: 1,
-            requestsCount: 0,
-            status: 'available',
-          });
-        }, 3500);
-      });
-
-      const createdDoc = await Promise.race([createPromise, timeoutPromise]);
+      let createdDoc: GiveawayItemDoc;
+      if (isEditMode && editingItem) {
+        await updateItem(editingItem.id, itemPayload);
+        createdDoc = {
+          ...editingItem,
+          ...itemPayload,
+          id: editingItem.id,
+        };
+      } else {
+        const createPromise = createItem(itemPayload as Omit<GiveawayItemDoc, 'id'>, itemId);
+        const timeoutPromise = new Promise<GiveawayItemDoc>((resolve) => {
+          setTimeout(() => {
+            resolve({
+              ...itemPayload,
+              id: itemId,
+              viewsCount: 1,
+              requestsCount: 0,
+              status: 'available',
+            });
+          }, 3500);
+        });
+        createdDoc = await Promise.race([createPromise, timeoutPromise]);
+      }
 
       const createdItem: ExploreItem = {
         ...createdDoc,
-        timeAgo: 'همین الان',
+        timeAgo: isEditMode ? 'به‌روزرسانی شد' : 'همین الان',
       };
 
       // Save to local user donated list for instant persistence and immediate profile visibility
-      try {
-        const storedIds = JSON.parse(localStorage.getItem('maalto_my_donated_ids') || '[]');
-        if (!storedIds.includes(itemId)) {
-          storedIds.unshift(itemId);
-          localStorage.setItem('maalto_my_donated_ids', JSON.stringify(storedIds));
-        }
-      } catch {}
+      if (!isEditMode) {
+        try {
+          const storedIds = JSON.parse(localStorage.getItem('maalto_my_donated_ids') || '[]');
+          if (!storedIds.includes(createdDoc.id)) {
+            storedIds.unshift(createdDoc.id);
+            localStorage.setItem('maalto_my_donated_ids', JSON.stringify(storedIds));
+          }
+        } catch {}
+      }
 
       setSubmitSuccessItem(createdItem);
       setIsSubmitting(false);
@@ -505,7 +552,7 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
     } catch (err: any) {
       console.error('Donation submission error:', err);
       setIsSubmitting(false);
-      let errorMsg = 'متاسفانه ارتباط با سرور برقرار نشد. لطفاً اینترنت خود را بررسی و مجدداً تلاش نمایید.';
+      let errorMsg = 'ارتباط برقرار نشد. اینترنت را چک کنید و دوباره امتحان کنید.';
       if (err?.message) {
         if (typeof err.message === 'string' && err.message.includes('"error":"')) {
           try {
@@ -555,14 +602,14 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
 
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EFF6FF] text-[#2563EB] text-xs font-semibold mb-2">
             <Sparkles size={14} />
-            <span>اهدای ۱۰۰٪ رایگان در شبکه مالتو ثبت شد</span>
+            <span>اهدای ۱۰۰٪ رایگان در مالتو ثبت شد</span>
           </div>
 
           <h2 className="text-xl sm:text-2xl font-black text-[#0F172A] mb-2">
-            هدیه شما با موفقیت منتشر شد!
+            هدیه شما ثبت شد!
           </h2>
           <p className="text-xs sm:text-sm text-[#64748B] max-w-md leading-relaxed mb-6">
-            سپاس از سخاوت شما. آگهی شما هم‌اکنون در صفحه کاوش و فید اصلی قرار گرفته و متقاضیان می‌توانند برای دریافت رایگان آن به شما پیام دهند.
+            ممنون از سخاوت شما! آگهی شما در کاوش منتشر شد و متقاضیان می‌توانند درخواست بفرستند.
           </p>
 
           {/* Item Preview Card */}
@@ -600,7 +647,7 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
                 onClick={() => onViewItem(submitSuccessItem)}
                 startIcon={<Eye size={16} />}
               >
-                مشاهده در صفحه جزئیات کالا
+                جزئیات آگهی
               </Button>
             )}
             <Button
@@ -609,7 +656,7 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
               onClick={handleResetForm}
               startIcon={<Plus size={16} />}
             >
-              ثبت یک هدیه دیگر
+              ثبت هدیه دیگر
             </Button>
           </div>
 
@@ -618,7 +665,7 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
             onClick={onClose}
             className="mt-4 text-xs text-[#64748B] hover:text-[#0F172A] underline cursor-pointer"
           >
-            بازگشت به صفحه کاوش و فهرست هدایا
+            بازگشت به کاوش
           </button>
         </div>
       </div>
@@ -639,10 +686,12 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
             </div>
             <div>
               <h1 className="text-base sm:text-lg font-black text-[#0F172A]">
-                ثبت و اهدای رایگان کالا در مالتو
+                {isEditMode ? 'ویرایش آگهی' : 'ثبت هدیه جدید'}
               </h1>
               <p className="text-xs text-[#64748B]">
-                وسایل بدون استفاده را به افراد علاقه‌مند و نیازمند هدیه دهید
+                {isEditMode
+                  ? 'تغییرات را انجام دهید و ذخیره کنید.'
+                  : 'وسایلی که لازم ندارید را رایگان به دیگران هدیه بدهید.'}
               </p>
             </div>
           </div>
@@ -651,7 +700,7 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
             type="button"
             onClick={onClose}
             className="p-2 text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] rounded-xl transition-colors cursor-pointer"
-            title="بستن فرم"
+            title="بستن"
           >
             <X size={20} />
           </button>
@@ -660,7 +709,7 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
         {/* 100% Free Community Banner */}
         <div className="mt-3 flex items-center gap-2 p-2.5 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] text-xs text-[#1D4ED8]">
           <HeartHandshake size={16} className="shrink-0 text-[#2563EB]" />
-          <span className="font-medium">قانون مالتو: تمامی اقلام ۱۰۰٪ رایگان و بدون دریافت هیچ‌گونه وجه، بیعانه یا کارمزد واگذار می‌شوند</span>
+          <span className="font-medium">قانون مالتو: همه وسایل ۱۰۰٪ رایگان و بدون هیچ وجه یا کارمزدی واگذار می‌شوند</span>
         </div>
 
         {/* Step Progress Indicators */}
@@ -720,7 +769,7 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
         <div className="mb-4 p-4 rounded-2xl bg-[#FEF2F2] border border-[#FCA5A5] text-[#991B1B] flex items-start gap-3 text-xs leading-relaxed animate-in fade-in">
           <AlertCircle size={18} className="text-[#DC2626] shrink-0 mt-0.5" />
           <div className="flex-1">
-            <p className="font-bold text-sm mb-0.5">خطا در ارسال اطلاعات</p>
+            <p className="font-bold text-sm mb-0.5">ثبت انجام نشد</p>
             <p>{serverError}</p>
             <div className="mt-2.5 flex items-center gap-2">
               <Button
@@ -730,14 +779,14 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
                 onClick={() => handleFinalSubmit()}
                 startIcon={<RefreshCw size={13} />}
               >
-                تلاش مجدد
+                دوباره امتحان کنید
               </Button>
               <button
                 type="button"
                 onClick={() => setServerError(null)}
                 className="text-xs text-[#64748B] hover:text-[#0F172A] px-2 py-1"
               >
-                بستن پیام
+                بستن
               </button>
             </div>
           </div>
@@ -754,10 +803,10 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
             {/* Step Heading */}
             <div>
               <h2 className="text-base font-bold text-[#0F172A] mb-1">
-                تصاویر و عنوان وسیله اهدایی
+                عکس و عنوان هدیه
               </h2>
               <p className="text-xs text-[#64748B]">
-                عکسی واضح از کالا بگیرید یا انتخاب کنید تا متقاضیان شرایط آن را به درستی مشاهده نمایند.
+                عکس واضحی انتخاب کنید تا متقاضیان شرایط کالا را راحت ببینند.
               </p>
             </div>
 
@@ -1108,6 +1157,48 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
                 ))}
               </div>
             </div>
+
+            {/* Book / Paper Environmental Impact Metadata */}
+            {category === 'books' && (
+              <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-emerald-900">
+                    <BookOpen size={16} className="text-emerald-600" />
+                    <span className="text-xs font-bold">اطلاعات اثر زیست‌محیطی (اختیاری)</span>
+                  </div>
+                  <label className="flex items-center gap-1.5 text-[11px] text-emerald-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={isPaperRecycling}
+                      onChange={(e) => setIsPaperRecycling(e.target.checked)}
+                      className="accent-emerald-600"
+                    />
+                    <span>کاغذ / کتاب بازیافتی (غیرقابل مطالعه)</span>
+                  </label>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {!isPaperRecycling && (
+                    <Input
+                      label="تعداد جلد کتاب"
+                      type="number"
+                      min={1}
+                      value={bookCount}
+                      onChange={(e) => setBookCount(e.target.value)}
+                      placeholder="مثلاً ۱ یا ۵ جلد"
+                    />
+                  )}
+                  <Input
+                    label="وزن تقریبی (کیلوگرم - اختیاری)"
+                    type="number"
+                    step="0.1"
+                    min={0.1}
+                    value={estimatedWeightKg}
+                    onChange={(e) => setEstimatedWeightKg(e.target.value)}
+                    placeholder="در صورت خالی بودن، میانگین استاندارد محاسبه می‌شود"
+                  />
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -1153,7 +1244,7 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
 
               <div>
                 <label className="text-xs font-semibold text-[#0F172A] block mb-1.5">
-                  محله / منطقه (الزامی): *
+                  محله <span className="text-red-500">*</span>
                 </label>
                 <select
                   value={district}
@@ -1250,10 +1341,10 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
           <div className="flex flex-col gap-6 animate-in fade-in">
             <div>
               <h2 className="text-base font-bold text-[#0F172A] mb-1">
-                بازبینی و تایید نهایی هدیه
+                بررسی و ثبت نهایی
               </h2>
               <p className="text-xs text-[#64748B]">
-                اطلاعات آگهی را بررسی کنید و با پذیرش تعهد اهدای رایگان، آن را در مالتو منتشر نمایید.
+                اطلاعات را چک کنید و پس از تایید قانون اهدای رایگان، آگهی را منتشر کنید.
               </p>
             </div>
 
@@ -1486,7 +1577,13 @@ export const AddItemFlow: React.FC<AddItemFlowProps> = ({
               }
               className="bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-6 font-bold shadow-md"
             >
-              {isSubmitting ? 'در حال ثبت هدیه...' : 'تایید و انتشار رایگان هدیه'}
+              {isSubmitting
+                ? isEditMode
+                  ? 'در حال ذخیره...'
+                  : 'در حال ثبت...'
+                : isEditMode
+                ? 'ذخیره تغییرات'
+                : 'تایید و انتشار'}
             </Button>
           )}
         </div>

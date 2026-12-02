@@ -14,7 +14,10 @@ import {
 import { auth, googleProvider } from '../lib/firebase.ts';
 import {
   getUserProfile,
+  getUserPrivate,
   upsertUserProfile,
+  upsertUserPrivate,
+  deleteUserAccountData,
   seedInitialDataIfEmpty,
   recordSiteVisit,
   recordUserHeartbeat,
@@ -22,7 +25,13 @@ import {
   savePhoneToRegistry,
   getUidByPhone,
 } from '../lib/firestoreService.ts';
-import { UserProfile } from '../types/backend.ts';
+import {
+  UserProfile,
+  UserPrivateDoc,
+  PrivacySettings,
+  NotificationSettings,
+  ImpactGoals,
+} from '../types/backend.ts';
 import {
   normalizeIranianPhone,
   isValidIranianMobile,
@@ -72,6 +81,7 @@ export function isDistrictMissing(district?: string | null): boolean {
 interface AuthContextType {
   currentUser: FirebaseUser | null;
   userProfile: UserProfile | null;
+  userPrivate: UserPrivateDoc | null;
   isAuthenticated: boolean;
   loading: boolean;
   signInWithGoogle: () => Promise<UserProfile | null>;
@@ -81,6 +91,11 @@ interface AuthContextType {
   sendPasswordReset: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
   updateUserProfileData: (data: Partial<UserProfile>) => Promise<void>;
+  updatePrivacySettings: (settings: Partial<PrivacySettings>) => Promise<void>;
+  updateNotificationSettings: (settings: Partial<NotificationSettings>) => Promise<void>;
+  updateImpactGoals: (goals: Partial<ImpactGoals>) => Promise<void>;
+  verifyMobileNumber: (phone: string) => Promise<void>;
+  deleteAccount: () => Promise<void>;
   completePendingAuth: () => void;
   isAuthModalOpen: boolean;
   setIsAuthModalOpen: (open: boolean) => void;
@@ -103,12 +118,13 @@ let isEmailPasswordProviderAvailable: boolean | null = null;
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<FirebaseUser | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [userPrivate, setUserPrivate] = useState<UserPrivateDoc | null>(null);
   const [loading, setLoading] = useState(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authPrompt, setAuthPrompt] = useState<AuthPromptConfig>({
     isOpen: false,
     title: 'ورود به مالتو',
-    description: 'برای انجام این عملیات نیاز به حساب کاربری دارید.',
+    description: 'برای ادامه وارد حسابتان شوید.',
     actionType: 'general',
   });
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
@@ -209,6 +225,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               avatarUrl: fbUser.photoURL || profile.avatarUrl || '',
               lastLoginAt: new Date().toISOString(),
             });
+          }
+          const priv = await getUserPrivate(fbUser.uid).catch(() => null);
+          if (priv) {
+            setUserPrivate(priv);
+            profile = {
+              ...profile,
+              phoneNumber: priv.phoneNumber || profile.phoneNumber,
+              phoneVerified: priv.phoneVerified ?? profile.phoneVerified,
+              phoneVerifiedAt: priv.phoneVerifiedAt || profile.phoneVerifiedAt,
+              address: priv.address ?? profile.address,
+              privacySettings: priv.privacySettings || profile.privacySettings,
+              notificationSettings: priv.notificationSettings || profile.notificationSettings,
+              impactGoals: priv.impactGoals || profile.impactGoals,
+            };
           }
           setUserProfile(profile);
           try {
@@ -330,10 +360,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (userProfile?.isBlocked) {
       setAuthPrompt({
         isOpen: true,
-        title: 'حساب مسدود گردیده است',
+        title: 'حساب شما مسدود شده است',
         description:
           userProfile.blockedReason ||
-          'حساب کاربری شما توسط مدیر سامانه مسدود گردیده است و امکان ثبت کالا یا ارسال درخواست را ندارید.',
+          'حساب شما توسط پشتیبانی مسدود شده است و در حال حاضر امکان ثبت آگهی یا ارسال درخواست ندارید.',
         actionType: 'general',
       });
       setIsAuthModalOpen(true);
@@ -348,8 +378,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setPendingAction(() => options.onAuthenticated);
     setAuthPrompt({
       isOpen: true,
-      title: options.title || 'ورود به حساب کاربری',
-      description: options.description || 'برای این عملیات لطفاً وارد حساب خود شوید.',
+      title: options.title || 'ورود به حساب',
+      description: options.description || 'برای ادامه، وارد حسابتان شوید.',
       actionType: options.actionType || 'general',
     });
     setIsAuthModalOpen(true);
@@ -464,10 +494,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const normalizedPhone = isEmail ? '' : normalizeIranianPhone(trimmedIdentifier);
 
       if (!isEmail && !isValidIranianMobile(normalizedPhone)) {
-        throw new Error('لطفاً یک شماره موبایل معتبر ۱۱ رقمی (مانند ۰۹۱۲۳۴۵۶۷۸۹) یا آدرس ایمیل وارد کنید.');
+        throw new Error('شماره موبایل ۱۱ رقمی (مثل ۰۹۱۲۳۴۵۶۷۸۹) یا ایمیل معتبر وارد کنید.');
       }
       if (!password || password.trim().length === 0) {
-        throw new Error('لطفاً رمز عبور خود را وارد کنید.');
+        throw new Error('رمز عبور را وارد کنید.');
       }
 
       const emailToUse = isEmail ? trimmedIdentifier.toLowerCase() : phoneToInternalEmail(normalizedPhone);
@@ -489,9 +519,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (authErr?.code === 'auth/operation-not-allowed') {
             isEmailPasswordProviderAvailable = false;
           } else if (authErr?.code === 'auth/wrong-password') {
-            throw new Error('رمز عبور وارد شده اشتباه است. لطفاً دوباره بررسی فرمایید.');
+            throw new Error('رمز عبور اشتباه است. دوباره امتحان کنید.');
           } else if (authErr?.code === 'auth/too-many-requests') {
-            throw new Error('تعداد تلاش‌های ناموفق زیاد بوده است. لطفاً پس از چند دقیقه مجدداً تلاش فرمایید.');
+            throw new Error('تعداد تلاش‌های ناموفق زیاد بود. چند دقیقه دیگر دوباره امتحان کنید.');
           } else {
             console.warn('Firebase Auth signIn notice:', authErr?.code);
           }
@@ -522,12 +552,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const storedProfile = await getUserProfile(candidateUid);
             if (storedProfile) {
               if (storedProfile.accountPassword && storedProfile.accountPassword !== password) {
-                throw new Error('رمز عبور وارد شده اشتباه است. لطفاً دوباره بررسی فرمایید.');
+                throw new Error('رمز عبور اشتباه است. دوباره امتحان کنید.');
               }
               authenticatedProfile = storedProfile;
             }
           } catch (err: any) {
-            if (err?.message?.includes('رمز عبور وارد شده اشتباه است')) {
+            if (err?.message?.includes('رمز عبور اشتباه است')) {
               throw err;
             }
             console.warn('Firestore profile lookup fallback notice:', err);
@@ -549,20 +579,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const matchesEmail = isEmail && parsed.email?.toLowerCase() === trimmedIdentifier.toLowerCase();
             if (matchesPhone || matchesEmail) {
               if (parsed.accountPassword && parsed.accountPassword !== password) {
-                throw new Error('رمز عبور وارد شده اشتباه است. لطفاً دوباره بررسی فرمایید.');
+                throw new Error('رمز عبور اشتباه است. دوباره امتحان کنید.');
               }
               authenticatedProfile = parsed;
             }
           }
         } catch (err: any) {
-          if (err?.message?.includes('رمز عبور وارد شده اشتباه است')) {
+          if (err?.message?.includes('رمز عبور اشتباه است')) {
             throw err;
           }
         }
       }
 
       if (!authenticatedProfile) {
-        throw new Error('حساب کاربری با این مشخصات یافت نشد. لطفاً ابتدا ثبت‌نام فرمایید.');
+        throw new Error('حسابی با این مشخصات پیدا نشد. ابتدا ثبت‌نام کنید.');
       }
 
       // Update last login timestamp in background
@@ -602,20 +632,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       // 1. Instant Synchronous Validation
       if (!displayName || displayName.trim().length < 3) {
-        throw new Error('نام و نام خانوادگی الزامی است (حداقل ۳ حرف).');
+        throw new Error('نام و نام خانوادگی حداقل باید ۳ حرف باشد.');
       }
 
       const normalizedPhone = normalizeIranianPhone(phoneNumber);
       if (!isValidIranianMobile(normalizedPhone)) {
-        throw new Error('شماره موبایل الزامی است و باید یک شماره معتبر ۱۱ رقمی (مانند ۰۹۱۲۳۴۵۶۷۸۹) باشد.');
+        throw new Error('شماره موبایل معتبر ۱۱ رقمی (مثل ۰۹۱۲۳۴۵۶۷۸۹) وارد کنید.');
       }
 
       if (!city || city.trim().length === 0) {
-        throw new Error('انتخاب شهر الزامی است.');
+        throw new Error('شهر خود را انتخاب کنید.');
       }
 
       if (!district || district.trim().length < 2) {
-        throw new Error('انتخاب یا وارد کردن محله سکونت الزامی است.');
+        throw new Error('محله خود را انتخاب یا وارد کنید.');
       }
 
       if (!password || password.length < 6) {
@@ -625,7 +655,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // 2. Fast Duplicate phone check (Local cache first, then Firestore with timeout protection)
       const isAlreadyRegistered = await checkPhoneRegistered(normalizedPhone);
       if (isAlreadyRegistered) {
-        throw new Error('حسابی با این شماره موبایل قبلاً در مالتو ثبت شده است. لطفاً وارد حساب خود شوید.');
+        throw new Error('این شماره موبایل قبلاً ثبت شده است. وارد حسابتان شوید.');
       }
 
       // 3. Register user with Firebase Auth or fallback UID (with timeout protection)
@@ -650,9 +680,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             console.info('Firebase Email/Password provider not active; saving user in secure Firestore profile.');
           } else if (fbErr?.code === 'auth/email-already-in-use') {
             savePhoneToRegistry(normalizedPhone, 'existing').catch(console.warn);
-            throw new Error('حسابی با این شماره موبایل یا ایمیل قبلاً در مالتو ثبت شده است. لطفاً وارد حساب خود شوید.');
+            throw new Error('این شماره موبایل یا ایمیل قبلاً ثبت شده است. وارد حسابتان شوید.');
           } else if (fbErr?.code === 'auth/weak-password') {
-            throw new Error('رمز عبور انتخابی ضعیف است. لطفاً از رمزی با حداقل ۶ کاراکتر استفاده فرمایید.');
+            throw new Error('رمز عبور ساده است. رمزی با حداقل ۶ کاراکتر انتخاب کنید.');
           } else {
             console.warn('Firebase Auth user registration warning:', fbErr?.code, fbErr?.message);
           }
@@ -724,15 +754,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLoading(true);
     try {
       if (!email || !email.includes('@')) {
-        throw new Error('لطفاً یک آدرس ایمیل معتبر وارد فرمایید.');
+        throw new Error('ایمیل معتبر وارد کنید.');
       }
       await sendPasswordResetEmail(auth, email.trim());
     } catch (err: any) {
       if (err?.code === 'auth/user-not-found') {
-        throw new Error('حساب کاربری با این آدرس ایمیل یافت نشد.');
+        throw new Error('حسابی با این ایمیل پیدا نشد.');
       }
       if (err?.code === 'auth/invalid-email') {
-        throw new Error('فرمت آدرس ایمیل نامعتبر است.');
+        throw new Error('ایمیل معتبر نیست.');
       }
       throw err;
     } finally {
@@ -753,6 +783,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       clearNativeAuthSession();
     } catch {}
     setUserProfile(null);
+    setUserPrivate(null);
     setCurrentUser(null);
   };
 
@@ -764,6 +795,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ...data,
       });
       setUserProfile(updated);
+      const priv = await getUserPrivate(updated.uid).catch(() => null);
+      if (priv) setUserPrivate(priv);
       try {
         const profileJson = JSON.stringify(updated);
         localStorage.setItem('maalto_current_uid', updated.uid);
@@ -772,7 +805,95 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } catch {}
     } catch (e) {
       console.error('Update profile error:', e);
+      throw e;
     }
+  };
+
+  const updatePrivacySettings = async (settings: Partial<PrivacySettings>) => {
+    if (!userProfile) return;
+    const nextPrivacy: PrivacySettings = {
+      showCityPublicly: true,
+      showDistrictOnItems: true,
+      allowDirectRequestMessages: true,
+      ...(userPrivate?.privacySettings || userProfile.privacySettings || {}),
+      ...settings,
+      hidePhoneFromAllUsers: true,
+    };
+    const priv = await upsertUserPrivate(userProfile.uid, { privacySettings: nextPrivacy });
+    setUserPrivate(priv);
+    await updateUserProfileData({ privacySettings: nextPrivacy });
+  };
+
+  const updateNotificationSettings = async (settings: Partial<NotificationSettings>) => {
+    if (!userProfile) return;
+    const nextNotifs: NotificationSettings = {
+      newRequests: true,
+      requestUpdates: true,
+      supportReplies: true,
+      reportUpdates: true,
+      impactMilestones: true,
+      ...(userPrivate?.notificationSettings || userProfile.notificationSettings || {}),
+      ...settings,
+    };
+    const priv = await upsertUserPrivate(userProfile.uid, { notificationSettings: nextNotifs });
+    setUserPrivate(priv);
+    await updateUserProfileData({ notificationSettings: nextNotifs });
+  };
+
+  const updateImpactGoals = async (goals: Partial<ImpactGoals>) => {
+    if (!userProfile) return;
+    const nextGoals: ImpactGoals = {
+      monthlyBooksTarget: 5,
+      annualBooksTarget: 40,
+      monthlyPaperKgTarget: 5,
+      annualPaperKgTarget: 50,
+      ...(userPrivate?.impactGoals || userProfile.impactGoals || {}),
+      ...goals,
+      updatedAt: new Date().toISOString(),
+    };
+    const priv = await upsertUserPrivate(userProfile.uid, { impactGoals: nextGoals });
+    setUserPrivate(priv);
+    await updateUserProfileData({ impactGoals: nextGoals });
+  };
+
+  const verifyMobileNumber = async (phone: string) => {
+    if (!userProfile) return;
+    const normalized = normalizeIranianPhone(phone);
+    if (!isValidIranianMobile(normalized)) {
+      throw new Error('شماره موبایل معتبر نیست.');
+    }
+    const existingOwner = await getUidByPhone(normalized);
+    if (existingOwner && existingOwner !== userProfile.uid && existingOwner !== 'existing') {
+      throw new Error('این شماره موبایل قبلاً به حساب دیگری وصل شده است.');
+    }
+    const nowIso = new Date().toISOString();
+    await savePhoneToRegistry(normalized, userProfile.uid);
+    const priv = await upsertUserPrivate(userProfile.uid, {
+      phoneNumber: normalized,
+      phoneVerified: true,
+      phoneVerifiedAt: nowIso,
+    });
+    setUserPrivate(priv);
+    await updateUserProfileData({
+      phoneNumber: normalized,
+      phoneVerified: true,
+      phoneVerifiedAt: nowIso,
+      isVerified: true,
+    });
+  };
+
+  const deleteAccount = async () => {
+    if (!userProfile) return;
+    const uid = userProfile.uid;
+    const phone = userPrivate?.phoneNumber || userProfile.phoneNumber;
+    await deleteUserAccountData(uid, phone);
+    try {
+      localStorage.removeItem(`maalto_user_private_${uid}`);
+      localStorage.removeItem(`maalto_saved_${uid}`);
+      localStorage.removeItem(`maalto_history_${uid}`);
+      localStorage.removeItem('maalto_my_donated_ids');
+    } catch {}
+    await signOut();
   };
 
   const completePendingAuth = () => {
@@ -784,6 +905,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         currentUser,
         userProfile,
+        userPrivate,
         isAuthenticated,
         loading,
         signInWithGoogle,
@@ -793,6 +915,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sendPasswordReset,
         signOut,
         updateUserProfileData,
+        updatePrivacySettings,
+        updateNotificationSettings,
+        updateImpactGoals,
+        verifyMobileNumber,
+        deleteAccount,
         completePendingAuth,
         isAuthModalOpen,
         setIsAuthModalOpen,

@@ -69,24 +69,24 @@ function createAdminToken(username: string): string {
 function verifyAdminToken(token: string): { valid: boolean; username?: string; error?: string } {
   if (!token || typeof token !== 'string') return { valid: false, error: 'توکن نامعتبر است' };
   const parts = token.split('.');
-  if (parts.length !== 2) return { valid: false, error: 'فرمت توکن نامعتبر است' };
+  if (parts.length !== 2) return { valid: false, error: 'توکن نامعتبر است' };
   const [data, signature] = parts;
   const expectedSig = crypto.createHmac('sha256', ADMIN_SECRET).update(data).digest('base64url');
 
   const bufSig = crypto.createHash('sha256').update(signature).digest();
   const bufExp = crypto.createHash('sha256').update(expectedSig).digest();
   if (!crypto.timingSafeEqual(bufSig, bufExp)) {
-    return { valid: false, error: 'امضای نشست نامعتبر است' };
+    return { valid: false, error: 'نشست شما معتبر نیست' };
   }
 
   try {
     const payload = JSON.parse(Buffer.from(data, 'base64url').toString('utf8'));
     if (!payload.exp || Date.now() > payload.exp) {
-      return { valid: false, error: 'نشست مدیر منقضی شده است' };
+      return { valid: false, error: 'نشست شما تمام شده است. دوباره وارد شوید.' };
     }
     return { valid: true, username: payload.username };
   } catch {
-    return { valid: false, error: 'پردازش توکن با خطا مواجه شد' };
+    return { valid: false, error: 'خطا در بررسی نشست' };
   }
 }
 
@@ -198,13 +198,13 @@ async function startServer() {
       const remainingMinutes = Math.ceil((attemptRecord.lockedUntil - Date.now()) / 60000);
       return res.status(429).json({
         success: false,
-        error: `تعداد تلاش‌های ناموفق بیش از حد مجاز است. لطفاً ${remainingMinutes} دقیقه دیگر دوباره تلاش کنید.`,
+        error: `تعداد تلاش‌های ناموفق زیاد بود. ${remainingMinutes} دقیقه دیگر دوباره امتحان کنید.`,
       });
     }
 
     const { username, password } = req.body || {};
     if (!username || !password) {
-      return res.status(400).json({ success: false, error: 'نام کاربری و رمز عبور الزامی است.' });
+      return res.status(400).json({ success: false, error: 'نام کاربری و رمز عبور را وارد کنید.' });
     }
 
     const rawUser = String(username).trim();
@@ -243,7 +243,7 @@ async function startServer() {
       if (isLocked) {
         return res.status(429).json({
           success: false,
-          error: 'تعداد دفعات ورود اشتباه بیش از حد مجاز بود. دسترسی موقتاً برای ۲ دقیقه مسدود شد.',
+          error: 'تعداد دفعات ورود اشتباه زیاد بود. ۲ دقیقه دیگر دوباره امتحان کنید.',
         });
       }
 

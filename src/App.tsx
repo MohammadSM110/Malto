@@ -57,6 +57,8 @@ import { AuthProvider, useAuth, isDistrictMissing } from './context/AuthContext.
 import { AuthModal } from './components/AuthModal.tsx';
 import { RequestsManager } from './components/RequestsManager.tsx';
 import { AdminPanel } from './components/admin/AdminPanel.tsx';
+import { AccountCenter } from './components/account/AccountCenter.tsx';
+import { AccountSubpage } from './components/account/types.ts';
 import {
   isNativeAndroid,
   hasCompletedAndroidOnboardingSync,
@@ -71,12 +73,10 @@ import {
   subscribeNotifications,
   subscribeDonorRequests,
   subscribeUserRequests,
-  updateItem,
-  deleteItem,
   incrementItemViews,
   seedInitialDataIfEmpty,
 } from './lib/firestoreService.ts';
-import { NotificationDoc, ItemRequestDoc } from './types/backend.ts';
+import { NotificationDoc, ItemRequestDoc, GiveawayItemDoc } from './types/backend.ts';
 import {
   Gift,
   Heart,
@@ -101,12 +101,14 @@ function MaaltoApp({
   onNavigateToAdmin,
   onNavigateToLanding,
   initialTab = 'home',
+  initialSection = 'overview',
   initialAction,
   initialItemId,
 }: {
   onNavigateToAdmin?: () => void;
   onNavigateToLanding?: () => void;
   initialTab?: BottomNavTab;
+  initialSection?: AccountSubpage;
   initialAction?: 'donate' | null;
   initialItemId?: string | null;
 }) {
@@ -117,9 +119,11 @@ function MaaltoApp({
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [mobileTab, setMobileTab] = useState<BottomNavTab>(initialTab || 'home');
+  const [profileSubpage, setProfileSubpage] = useState<AccountSubpage>(initialSection || 'overview');
   const [selectedItem, setSelectedItem] = useState<DonationFeedItem | null>(null);
   const [selectedDetailItem, setSelectedDetailItem] = useState<ExploreItem | null>(null);
   const [isAddItemOpen, setIsAddItemOpen] = useState(initialAction === 'donate');
+  const [editingItem, setEditingItem] = useState<GiveawayItemDoc | null>(null);
   const [submittedSuccessItem, setSubmittedSuccessItem] = useState<ExploreItem | null>(null);
   const [isDonateModalOpen, setIsDonateModalOpen] = useState(false);
   const [requestToast, setRequestToast] = useState<string | null>(null);
@@ -131,15 +135,39 @@ function MaaltoApp({
   const [isLoadingItems, setIsLoadingItems] = useState<boolean>(true);
   const [itemsError, setItemsError] = useState<string | null>(null);
 
-  // Sync initial tab or action if changed
+  // Sync initial tab, profile section, or action if changed
   React.useEffect(() => {
     if (initialTab) {
       setMobileTab(initialTab);
     }
+    if (initialSection) {
+      setProfileSubpage(initialSection);
+    }
     if (initialAction === 'donate') {
       setIsAddItemOpen(true);
     }
-  }, [initialTab, initialAction]);
+  }, [initialTab, initialSection, initialAction]);
+
+  // Sync URL query params for Profile subpages cleanly on web without breaking native Capacitor shell
+  React.useEffect(() => {
+    if (typeof window === 'undefined' || isNativeAndroid()) return;
+    try {
+      const url = new URL(window.location.href);
+      if (mobileTab === 'profile') {
+        url.searchParams.set('tab', 'profile');
+        if (profileSubpage && profileSubpage !== 'overview') {
+          url.searchParams.set('section', profileSubpage);
+        } else {
+          url.searchParams.delete('section');
+        }
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      } else if (url.searchParams.get('tab') === 'profile') {
+        url.searchParams.delete('section');
+        url.searchParams.set('tab', mobileTab);
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      }
+    } catch {}
+  }, [mobileTab, profileSubpage]);
 
   // Open initial item if requested
   React.useEffect(() => {
@@ -186,6 +214,7 @@ function MaaltoApp({
     isAddItemOpen: false,
     selectedDetailItem: null as ExploreItem | null,
     mobileTab: 'home' as BottomNavTab,
+    profileSubpage: 'overview' as AccountSubpage,
   });
   maaltoBackStateRef.current = {
     isAuthModalOpen,
@@ -195,6 +224,7 @@ function MaaltoApp({
     isAddItemOpen,
     selectedDetailItem,
     mobileTab,
+    profileSubpage,
   };
 
   React.useEffect(() => {
@@ -218,10 +248,17 @@ function MaaltoApp({
       }
       if (s.isAddItemOpen) {
         setIsAddItemOpen(false);
+        setEditingItem(null);
         return true;
       }
       if (s.selectedDetailItem) {
         setSelectedDetailItem(null);
+        return true;
+      }
+      if (s.mobileTab === 'profile' && s.profileSubpage !== 'overview') {
+        setProfileSubpage(
+          s.profileSubpage === 'terms' || s.profileSubpage === 'about' ? 'settings' : 'overview'
+        );
         return true;
       }
       if (s.mobileTab !== 'home') {
@@ -262,36 +299,50 @@ function MaaltoApp({
         setIsLoadingItems(false);
         setItemsError(null);
         if (items && items.length > 0) {
-          const mapped: ExploreItem[] = items.map((doc) => ({
-            id: doc.id,
-            title: doc.title,
-            description: doc.description,
-            category: doc.category,
-            categoryLabel: doc.categoryLabel,
-            condition: doc.condition,
-            location: doc.location || `${doc.city} / ${doc.district}`,
-            city: doc.city,
-            district: doc.district,
-            timeAgo: formatPersianTimeAgo(doc.createdAt || (doc as any).timeAgo),
-            createdAt: doc.createdAt || new Date().toISOString(),
-            imageUrl: doc.imageUrl,
-            images: doc.images || [doc.imageUrl],
-            donorId: doc.donorId,
-            donorName: doc.donorName,
-            donorBadge: doc.donorBadge || 'اهداکننده تاییدشده',
-            donorJoined: doc.donorJoined || '۱۴۰۳',
-            donorDonatedCount: doc.donorDonatedCount || 3,
-            donorResponseTime: doc.donorResponseTime || 'زیر ۳۰ دقیقه',
-            donorRating: doc.donorRating || '۵.۰',
-            pickupAddress: doc.pickupAddress,
-            deliveryMethod: doc.deliveryMethod,
-            deliveryLabel: doc.deliveryLabel,
-            urgentPickup: doc.urgentPickup,
-            viewsCount: doc.viewsCount || 1,
-            requestsCount: doc.requestsCount || 0,
-            specs: doc.specs,
-            status: doc.status,
-          }));
+          const nowMs = Date.now();
+          const mapped: ExploreItem[] = items.map((doc) => {
+            const isAutoExpired =
+              doc.status === 'available' &&
+              Boolean(doc.expiresAt) &&
+              new Date(doc.expiresAt as string).getTime() < nowMs;
+            return {
+              id: doc.id,
+              title: doc.title,
+              description: doc.description,
+              category: doc.category,
+              categoryLabel: doc.categoryLabel,
+              condition: doc.condition,
+              location: doc.location || `${doc.city} / ${doc.district}`,
+              city: doc.city,
+              district: doc.district,
+              timeAgo: formatPersianTimeAgo(doc.createdAt || (doc as any).timeAgo),
+              createdAt: doc.createdAt || new Date().toISOString(),
+              imageUrl: doc.imageUrl,
+              images: doc.images || [doc.imageUrl],
+              donorId: doc.donorId,
+              donorName: doc.donorName,
+              donorBadge: doc.donorBadge || 'اهداکننده تاییدشده',
+              donorJoined: doc.donorJoined || '۱۴۰۳',
+              donorDonatedCount: doc.donorDonatedCount || 3,
+              donorResponseTime: doc.donorResponseTime || 'زیر ۳۰ دقیقه',
+              donorRating: doc.donorRating || '۵.۰',
+              pickupAddress: doc.pickupAddress,
+              deliveryMethod: doc.deliveryMethod,
+              deliveryLabel: doc.deliveryLabel,
+              urgentPickup: doc.urgentPickup,
+              viewsCount: doc.viewsCount || 1,
+              requestsCount: doc.requestsCount || 0,
+              specs: doc.specs,
+              status: isAutoExpired ? 'expired' : doc.status,
+              bookCount: doc.bookCount,
+              estimatedWeightKg: doc.estimatedWeightKg,
+              isPaperRecycling: doc.isPaperRecycling,
+              rejectionReason: doc.rejectionReason,
+              expiresAt: doc.expiresAt,
+              deactivatedAt: doc.deactivatedAt,
+              updatedAt: doc.updatedAt,
+            };
+          });
           setFirestoreItems(mapped);
 
           // Also sync to donationItems
@@ -320,24 +371,25 @@ function MaaltoApp({
     return () => unsubscribe();
   }, [currentUser?.uid]);
 
-  // Realtime subscription to user's notifications and received requests
+  // Realtime subscription to user's notifications and received requests (only when Firebase Auth is active)
   React.useEffect(() => {
-    const currentUserId = userProfile?.uid || currentUser?.uid;
-    if (!currentUserId) {
+    const firebaseUid = currentUser?.uid;
+    if (!firebaseUid) {
       setRealNotifications([]);
       setRealIncomingRequests([]);
+      setRealOutgoingRequests([]);
       return;
     }
 
-    const unsubNotifs = subscribeNotifications(currentUserId, (list) => {
+    const unsubNotifs = subscribeNotifications(firebaseUid, (list) => {
       setRealNotifications(list);
     });
 
-    const unsubReqs = subscribeDonorRequests(currentUserId, (reqs) => {
+    const unsubReqs = subscribeDonorRequests(firebaseUid, (reqs) => {
       setRealIncomingRequests(reqs);
     });
 
-    const unsubUserReqs = subscribeUserRequests(currentUserId, (reqs) => {
+    const unsubUserReqs = subscribeUserRequests(firebaseUid, (reqs) => {
       setRealOutgoingRequests(reqs);
     });
 
@@ -346,7 +398,7 @@ function MaaltoApp({
       unsubReqs();
       unsubUserReqs();
     };
-  }, [currentUser?.uid, userProfile?.uid]);
+  }, [currentUser?.uid]);
 
   const realUnreadNotifsCount = realNotifications.filter((n) => !n.read).length;
   const realPendingRequestsCount = realIncomingRequests.filter((r) => r.status === 'pending').length;
@@ -406,10 +458,16 @@ function MaaltoApp({
   const userDistrict = !isDistrictMissing(userProfile?.district) ? userProfile!.district : 'همه محله‌ها';
   const userLocationLabel = `${activeCity} • ${userDistrict}`;
 
-  // Home Feed items: Prioritizes newest items from the user's city
+  // Publicly visible catalog items (excludes inactive, expired, rejected, pending)
+  const publicCatalogItems = React.useMemo(() => {
+    const hiddenStatuses = new Set(['inactive', 'expired', 'rejected', 'pending']);
+    return firestoreItems.filter((item) => !hiddenStatuses.has(item.status || 'available'));
+  }, [firestoreItems]);
+
+  // Home Feed items: Prioritizes newest public items from the user's city
   const homeCityItems = React.useMemo(() => {
     const activeCityTrim = activeCity.trim();
-    return firestoreItems
+    return publicCatalogItems
       .filter((item) => {
         const itemCity = (item.city || '').trim();
         const matchesCity =
@@ -423,11 +481,11 @@ function MaaltoApp({
         const timeB = new Date((b as any).createdAt || 0).getTime();
         return timeB - timeA; // newest first
       });
-  }, [firestoreItems, activeCity]);
+  }, [publicCatalogItems, activeCity]);
 
   // Most-viewed items from ALL cities connected to the Explore feed (sorted dynamically by popularity/viewsCount)
   const mostViewedExploreItems: HeroCardStackItem[] = React.useMemo(() => {
-    const activeItems = firestoreItems.filter((item) => (item as any).status !== 'given');
+    const activeItems = publicCatalogItems.filter((item) => item.status !== 'given');
     return [...activeItems]
       .sort((a, b) => {
         // Internal ranking signal based on views count (descending), requests count as tie-breaker
@@ -450,7 +508,7 @@ function MaaltoApp({
         requestsCount: item.requestsCount || 0,
         donorName: item.donorName,
       }));
-  }, [firestoreItems]);
+  }, [publicCatalogItems]);
 
   // Featured Item dynamically derived from the newest item in user's city
   const heroSourceItem = homeCityItems.length > 0 ? homeCityItems[0] : firestoreItems[0];
@@ -628,13 +686,13 @@ function MaaltoApp({
       location: newItem.location,
     };
     setDonationItems([created, ...donationItems]);
-    setRequestToast(`هدیه «${newItem.title}» با موفقیت برای اهدای رایگان ثبت گردید.`);
+    setRequestToast(`هدیه «${newItem.title}» ثبت شد.`);
     setTimeout(() => setRequestToast(null), 4000);
   };
 
   // Handle request for item
   const handleRequestItem = (item: DonationFeedItem) => {
-    setRequestToast(`درخواست شما برای دریافت «${item.title}» ثبت شد. پیام شما به اهداکننده ارسال گردید.`);
+    setRequestToast(`درخواست شما برای «${item.title}» ارسال شد.`);
     setTimeout(() => setRequestToast(null), 4000);
   };
 
@@ -702,38 +760,54 @@ function MaaltoApp({
           ) : isAddItemOpen ? (
             <main className="flex-1 w-full pb-24">
               <AddItemFlow
-                onClose={() => setIsAddItemOpen(false)}
-                onSuccess={(createdItem) => {
-                  // Instant redirect to dedicated Success Page
+                editingItem={editingItem}
+                onClose={() => {
                   setIsAddItemOpen(false);
-                  setSubmittedSuccessItem(createdItem);
+                  setEditingItem(null);
+                }}
+                onSuccess={(createdOrUpdatedItem) => {
+                  const wasEdit = Boolean(editingItem);
+                  setIsAddItemOpen(false);
+                  setEditingItem(null);
+
+                  if (wasEdit) {
+                    setFirestoreItems((prev) =>
+                      prev.map((it) => (it.id === createdOrUpdatedItem.id ? { ...it, ...createdOrUpdatedItem } : it))
+                    );
+                    setRequestToast(`تغییرات «${createdOrUpdatedItem.title}» ذخیره شد.`);
+                    setTimeout(() => setRequestToast(null), 4000);
+                    return;
+                  }
+
+                  // Instant redirect to dedicated Success Page for new items
+                  setSubmittedSuccessItem(createdOrUpdatedItem);
 
                   // Update firestoreItems immediately so item is available everywhere
                   setFirestoreItems((prev) => {
-                    const exists = prev.some((it) => it.id === createdItem.id);
-                    return exists ? prev : [createdItem, ...prev];
+                    const exists = prev.some((it) => it.id === createdOrUpdatedItem.id);
+                    return exists ? prev : [createdOrUpdatedItem, ...prev];
                   });
 
                   // Update donation feed items
                   setDonationItems((prev) => [
                     {
-                      id: createdItem.id,
-                      title: createdItem.title,
-                      description: createdItem.description,
-                      condition: createdItem.condition,
-                      timeAgo: createdItem.timeAgo,
-                      imageUrl: createdItem.imageUrl,
-                      donorName: createdItem.donorName,
-                      location: createdItem.location,
+                      id: createdOrUpdatedItem.id,
+                      title: createdOrUpdatedItem.title,
+                      description: createdOrUpdatedItem.description,
+                      condition: createdOrUpdatedItem.condition,
+                      timeAgo: createdOrUpdatedItem.timeAgo,
+                      imageUrl: createdOrUpdatedItem.imageUrl,
+                      donorName: createdOrUpdatedItem.donorName,
+                      location: createdOrUpdatedItem.location,
                     },
                     ...prev,
                   ]);
-                  EXPLORE_ITEMS.unshift(createdItem);
+                  EXPLORE_ITEMS.unshift(createdOrUpdatedItem);
 
                   // Instant sync with local user donated IDs to guarantee immediate profile visibility
                   setLocalDonatedIds((prev) => {
-                    if (prev.includes(createdItem.id)) return prev;
-                    const updated = [createdItem.id, ...prev];
+                    if (prev.includes(createdOrUpdatedItem.id)) return prev;
+                    const updated = [createdOrUpdatedItem.id, ...prev];
                     try {
                       localStorage.setItem('maalto_my_donated_ids', JSON.stringify(updated));
                     } catch {}
@@ -747,11 +821,12 @@ function MaaltoApp({
                     }).catch(console.warn);
                   }
 
-                  setRequestToast(`هدیه «${createdItem.title}» با موفقیت در شبکه مالتو ثبت و منتشر شد!`);
+                  setRequestToast(`هدیه «${createdOrUpdatedItem.title}» ثبت شد!`);
                   setTimeout(() => setRequestToast(null), 5000);
                 }}
                 onViewItem={(item) => {
                   setIsAddItemOpen(false);
+                  setEditingItem(null);
                   setSelectedDetailItem(item);
                 }}
               />
@@ -764,7 +839,7 @@ function MaaltoApp({
                 onBack={() => setSelectedDetailItem(null)}
                 onSelectRelatedItem={(item) => handleOpenItemDetail(item)}
                 onRequestSubmitted={(item, message) => {
-                  setRequestToast(`درخواست شما برای «${item.title}» ثبت شد. پیام شما به ${item.donorName} ارسال گردید.`);
+                  setRequestToast(`درخواست شما برای «${item.title}» ارسال شد.`);
                   setTimeout(() => setRequestToast(null), 4000);
                 }}
               />
@@ -862,8 +937,8 @@ function MaaltoApp({
                       ))
                     ) : itemsError ? (
                       <ErrorState
-                        title="خطا در دریافت هدایای اهدایی"
-                        message="ارتباط با پایگاه داده هدایا برقرار نشد. لطفاً اتصال خود را بررسی فرمایید."
+                        title="خطا در دریافت آگهی‌ها"
+                        message="ارتباط برقرار نشد. اینترنت خود را بررسی کنید و دوباره امتحان کنید."
                         onRetry={() => window.location.reload()}
                       />
                     ) : filteredDonations.length > 0 ? (
@@ -887,7 +962,7 @@ function MaaltoApp({
                               onClick={handleLoadMore}
                               className="px-4 py-2 rounded-xl text-xs font-bold text-[#2563EB] bg-[#EFF6FF] hover:bg-[#DBEAFE] transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
                             >
-                              <span>بارگذاری موارد بیشتر در {activeCity}</span>
+                              <span>آگهی‌های بیشتر در {activeCity}</span>
                               <span className="text-[11px] text-[#3B82F6] font-num">
                                 ({toPersianDigits(filteredDonations.length - feedDisplayCount)} مورد دیگر)
                               </span>
@@ -897,13 +972,13 @@ function MaaltoApp({
                       </>
                     ) : (
                       <EmptyState
-                        title={`موردی در ${activeCity} یافت نشد`}
+                        title={`موردی در ${activeCity} پیدا نشد`}
                         description={
                           searchQuery
-                            ? `هیچ هدیه‌ای با عبارت «${searchQuery}» در ${activeCity} پیدا نشد.`
-                            : `در حال حاضر در شهر ${activeCity} در این دسته‌بندی هدیه‌ای ثبت نشده است. می‌توانید در بخش کاوش هدایای سایر شهرها را مشاهده فرمایید.`
+                            ? `هیچ هدیه‌ای برای «${searchQuery}» در ${activeCity} پیدا نشد.`
+                            : `در شهر ${activeCity} در این دسته هدیه‌ای ثبت نشده است. می‌توانید در کاوش، هدایای شهرهای دیگر را ببینید.`
                         }
-                        actionLabel="مشاهده کاوش (همه شهرها)"
+                        actionLabel="دیدن همه شهرها در کاوش"
                         onAction={() => {
                           setSearchQuery('');
                           setActiveCategory('all');
@@ -919,7 +994,7 @@ function MaaltoApp({
               {mobileTab === 'explore' && (
                 <main className="flex-1 w-full max-w-5xl mx-auto px-4 py-6 flex flex-col gap-6 pb-24">
                   <ExplorePage
-                    items={firestoreItems}
+                    items={publicCatalogItems}
                     isLoading={isLoadingItems}
                     error={itemsError}
                     onSelectItem={(item) => {
@@ -940,235 +1015,50 @@ function MaaltoApp({
                 </main>
               )}
 
-              {/* TAB 4: PROFILE TAB WITH FIREBASE AUTH */}
+              {/* TAB 4: COMPLETE PRIVATE USER ACCOUNT CENTER */}
               {mobileTab === 'profile' && (
-                <main className="flex-1 w-full max-w-md mx-auto px-4 py-8 flex flex-col gap-4 pb-24 text-start">
-                  {isAuthenticated && (
-                    <div className="bg-white rounded-3xl p-6 border border-[#E2E8F0] shadow-xs flex flex-col gap-4">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        {userProfile?.avatarUrl ? (
-                          <img
-                            src={userProfile.avatarUrl}
-                            alt={userProfile.displayName || 'کاربر مالتو'}
-                            referrerPolicy="no-referrer"
-                            className="w-14 h-14 rounded-2xl object-cover border border-[#E2E8F0] shadow-sm shrink-0"
-                          />
-                        ) : (
-                          <div className="w-14 h-14 rounded-2xl bg-[#2563EB] text-white flex items-center justify-center font-bold text-xl shadow-sm shrink-0">
-                            {userProfile?.displayName ? userProfile.displayName.charAt(0) : 'م'}
-                          </div>
-                        )}
-                        <div>
-                          <h2 className="text-base font-bold text-[#0F172A]">
-                            {userProfile?.displayName || 'کاربر مالتو'}
-                          </h2>
-                          <span className="text-xs text-[#2563EB] font-medium bg-[#EFF6FF] px-2 py-0.5 rounded-full border border-[#BFDBFE]">
-                            {(userProfile as any)?.verified ? 'کاربر تاییدشده پایگاه داده' : 'عضو فعال جامعه بخشش کالا'}
-                          </span>
-                          <p className="text-[11px] text-[#94A3B8] mt-1 flex items-center gap-1.5">
-                            <span>
-                              {userProfile?.city || 'تهران'} /{' '}
-                              {isDistrictMissing(userProfile?.district)
-                                ? 'محله انتخاب‌نشده'
-                                : userProfile?.district}
-                            </span>
-                            {userProfile && isDistrictMissing(userProfile.district) && (
-                              <button
-                                type="button"
-                                onClick={() => setIsAuthModalOpen(true)}
-                                className="text-[#2563EB] font-semibold hover:underline cursor-pointer"
-                              >
-                                (انتخاب محله)
-                              </button>
-                            )}
-                          </p>
-                        </div>
-                      </div>
-
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setIsAuthModalOpen(true)}
-                        className="text-xs text-[#2563EB]"
-                      >
-                        تغییر حساب
-                      </Button>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[#F1F5F9]">
-                      <div className="p-3 bg-[#F8FAFC] rounded-2xl border border-[#E2E8F0] text-center">
-                        <span className="text-lg font-black text-[#2563EB] font-num block">
-                          {toPersianDigits(realDonatedCount)}
-                        </span>
-                        <span className="text-xs text-[#64748B]">کالای اهدا شده</span>
-                      </div>
-                      <div className="p-3 bg-[#F8FAFC] rounded-2xl border border-[#E2E8F0] text-center">
-                        <span className="text-lg font-black text-[#16A34A] font-num block">
-                          {toPersianDigits(realReceivedCount)}
-                        </span>
-                        <span className="text-xs text-[#64748B]">هدیه دریافت شده</span>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col gap-2 pt-2">
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={() => setIsAddItemOpen(true)}
-                        startIcon={<Plus size={14} />}
-                        className="w-full"
-                      >
-                        ثبت هدیه جدید برای اهدای رایگان
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setIsAuthModalOpen(true)}
-                        startIcon={<User size={14} />}
-                        className="w-full"
-                      >
-                        مدیریت حساب و احراز هویت
-                      </Button>
-                      {currentUser && (
-                        <button
-                          type="button"
-                          onClick={() => signOut()}
-                          className="text-xs text-rose-600 hover:text-rose-700 py-1 font-medium flex items-center justify-center gap-1 cursor-pointer"
-                        >
-                          <LogOut size={13} />
-                          <span>خروج از حساب کاربری</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  )}
-
-                  {/* USER-OWNED ITEMS SECTION (کالاهای اهدایی من) */}
-                  <div className="bg-white rounded-3xl p-6 border border-[#E2E8F0] shadow-xs flex flex-col gap-4 text-start">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Gift size={18} className="text-[#2563EB]" />
-                        <h3 className="text-sm font-bold text-[#0F172A]">کالاهای اهدایی من</h3>
-                      </div>
-                      <span className="text-xs bg-[#EFF6FF] text-[#2563EB] px-2.5 py-0.5 rounded-full font-bold font-num border border-[#BFDBFE]">
-                        {toPersianDigits(myDonatedItems.length)} کالا
-                      </span>
-                    </div>
-
-                    {!currentUser && !userProfile ? (
-                      <div className="p-5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] text-center flex flex-col items-center gap-3">
-                        <p className="text-xs text-[#64748B]">برای مشاهده و مدیریت کالاهایی که اهدا کرده‌اید وارد شوید.</p>
-                        <Button variant="outline" size="sm" onClick={() => setIsAuthModalOpen(true)}>
-                          ورود به حساب کاربری
-                        </Button>
-                      </div>
-                    ) : myDonatedItems.length === 0 ? (
-                      <div className="p-6 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] text-center flex flex-col items-center gap-3">
-                        <p className="text-xs text-[#64748B]">شما هنوز هدیه‌ای برای اهدای رایگان ثبت نکرده‌اید.</p>
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          startIcon={<Plus size={14} />}
-                          onClick={() => {
-                            setSubmittedSuccessItem(null);
-                            setSelectedDetailItem(null);
-                            setIsAddItemOpen(true);
-                          }}
-                        >
-                          ثبت اولین هدیه برای اهدا
-                        </Button>
-                      </div>
-                    ) : (
-                      <div className="flex flex-col gap-3">
-                        {myDonatedItems.map((item) => (
-                          <div
-                            key={item.id}
-                            className="p-3.5 rounded-2xl border border-[#E2E8F0] bg-white hover:border-[#BFDBFE] transition-all flex flex-col gap-2.5"
-                          >
-                            <div className="flex items-start gap-3">
-                              <img
-                                src={item.imageUrl}
-                                alt={item.title}
-                                onError={(e) => {
-                                  (e.target as HTMLImageElement).src = '/images/items/default-item.jpg';
-                                }}
-                                className="w-16 h-16 rounded-xl object-cover border border-[#E2E8F0] shrink-0"
-                              />
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center justify-between gap-1">
-                                  <h4 className="text-xs font-bold text-[#0F172A] truncate">{item.title}</h4>
-                                  <Badge
-                                    variant={
-                                      (item as any).status === 'given'
-                                        ? 'neutral'
-                                        : (item as any).status === 'reserved'
-                                        ? 'warning'
-                                        : 'success'
-                                    }
-                                    size="sm"
-                                  >
-                                    {(item as any).status === 'given'
-                                      ? 'اهدا شد'
-                                      : (item as any).status === 'reserved'
-                                      ? 'رزرو شده'
-                                      : 'موجود برای اهدا'}
-                                  </Badge>
-                                </div>
-                                <p className="text-[11px] text-[#64748B] mt-0.5">{item.categoryLabel}</p>
-                                <div className="flex items-center gap-3 text-[10px] text-[#94A3B8] mt-1 font-num">
-                                  <span className="flex items-center gap-1 text-[#2563EB] font-bold">
-                                    <MessageSquare size={12} />
-                                    <span>{toPersianDigits(item.requestsCount)} متقاضی</span>
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#F1F5F9]">
-                              <button
-                                type="button"
-                                onClick={() => handleOpenItemDetail(item)}
-                                className="text-xs text-[#2563EB] hover:underline px-2 py-1 font-medium cursor-pointer"
-                              >
-                                مشاهده
-                              </button>
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  const newStatus = (item as any).status === 'given' ? 'available' : 'given';
-                                  await updateItem(item.id, { status: newStatus });
-                                  setRequestToast(
-                                    newStatus === 'given'
-                                      ? 'وضعیت کالا به «اهدا شد» تغییر یافت.'
-                                      : 'کالا مجدداً به عنوان «موجود برای اهدا» فعال شد.'
-                                  );
-                                  setTimeout(() => setRequestToast(null), 3000);
-                                }}
-                                className="text-xs bg-[#F8FAFC] hover:bg-[#F1F5F9] text-[#334155] border border-[#E2E8F0] px-2.5 py-1 rounded-lg font-medium cursor-pointer"
-                              >
-                                {(item as any).status === 'given' ? 'فعال‌سازی مجدد' : 'ثبت واگذاری (اهدا شد)'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  if (window.confirm('آیا از حذف این هدیه از پایگاه داده مالتو اطمینان دارید؟')) {
-                                    await deleteItem(item.id);
-                                    setRequestToast('هدیه با موفقیت حذف شد.');
-                                    setTimeout(() => setRequestToast(null), 3000);
-                                  }
-                                }}
-                                className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                                title="حذف هدیه"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                <main className="flex-1 w-full max-w-4xl mx-auto px-4 py-6 flex flex-col gap-4 pb-24 text-start">
+                  <AccountCenter
+                    subpage={profileSubpage}
+                    onSubpageChange={setProfileSubpage}
+                    allItems={firestoreItems}
+                    myItems={myDonatedItems}
+                    outgoingRequests={realOutgoingRequests}
+                    onOpenItem={(item) => handleOpenItemDetail(item)}
+                    onOpenItemById={(itemId) => {
+                      const found = firestoreItems.find((it) => it.id === itemId);
+                      if (found) {
+                        handleOpenItemDetail(found);
+                      } else {
+                        setRequestToast('این آگهی در حال حاضر در دسترس نیست.');
+                        setTimeout(() => setRequestToast(null), 3500);
+                      }
+                    }}
+                    onEditItem={(itemDoc) => {
+                      setEditingItem(itemDoc);
+                      setIsAddItemOpen(true);
+                    }}
+                    onAddNewItem={() => {
+                      setSubmittedSuccessItem(null);
+                      setSelectedDetailItem(null);
+                      setEditingItem(null);
+                      setIsAddItemOpen(true);
+                    }}
+                    onExplore={() => setMobileTab('explore')}
+                    onToast={(msg) => {
+                      setRequestToast(msg);
+                      setTimeout(() => setRequestToast(null), 4000);
+                    }}
+                    onItemMutated={(itemId, updates) => {
+                      if (updates === 'deleted') {
+                        setFirestoreItems((prev) => prev.filter((it) => it.id !== itemId));
+                      } else {
+                        setFirestoreItems((prev) =>
+                          prev.map((it) => (it.id === itemId ? { ...it, ...updates } : it))
+                        );
+                      }
+                    }}
+                  />
                 </main>
               )}
             </>
@@ -1357,7 +1247,7 @@ function MaaltoApp({
 
               <Textarea
                 label="توضیحات و سلامت کالا"
-                defaultValue="این وسیله کاملاً سالم بوده و جهت استفاده رایگان به یکی از اعضای محترم مالتو اهدا می‌گردد."
+                defaultValue="این وسیله کاملاً سالم است و رایگان به یکی از اعضای مالتو اهدا می‌شود."
                 rows={3}
               />
             </Card>
@@ -1535,6 +1425,7 @@ export default function App() {
 
   const [appRouteOptions, setAppRouteOptions] = useState<{
     tab?: BottomNavTab;
+    section?: AccountSubpage;
     action?: 'donate';
     itemId?: string;
   }>(() => {
@@ -1543,9 +1434,11 @@ export default function App() {
         const search = new URLSearchParams(window.location.search);
         const action = search.get('action') as 'donate' | null;
         const tab = search.get('tab') as BottomNavTab | null;
+        const section = search.get('section') as AccountSubpage | null;
         const itemId = search.get('item') || search.get('itemId') || undefined;
         return {
           tab: tab || undefined,
+          section: section || undefined,
           action: action === 'donate' ? 'donate' : undefined,
           itemId,
         };
@@ -1626,9 +1519,11 @@ export default function App() {
           const searchParams = new URLSearchParams(window.location.search);
           const action = searchParams.get('action') as 'donate' | null;
           const tab = searchParams.get('tab') as BottomNavTab | null;
+          const section = searchParams.get('section') as AccountSubpage | null;
           const itemId = searchParams.get('item') || searchParams.get('itemId') || undefined;
           setAppRouteOptions({
             tab: tab || undefined,
+            section: section || undefined,
             action: action === 'donate' ? 'donate' : undefined,
             itemId,
           });
@@ -1719,6 +1614,7 @@ export default function App() {
               onNavigateToAdmin={() => navigateTo('/admin')}
               onNavigateToLanding={() => navigateTo('/landing')}
               initialTab={appRouteOptions.tab}
+              initialSection={appRouteOptions.section}
               initialAction={appRouteOptions.action}
               initialItemId={appRouteOptions.itemId}
             />

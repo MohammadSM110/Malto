@@ -9,14 +9,14 @@ export function validateImageFile(file: File): { valid: boolean; error?: string 
   if (!ALLOWED_MIME_TYPES.includes(file.type)) {
     return {
       valid: false,
-      error: 'فرمت تصویر نامعتبر است. لطفاً فایل PNG، JPG یا WEBP انتخاب کنید.',
+      error: 'فرمت تصویر مجاز نیست. فایل JPG، PNG یا WEBP انتخاب کنید.',
     };
   }
 
   if (file.size > MAX_IMAGE_SIZE_BYTES) {
     return {
       valid: false,
-      error: 'حجم تصویر نباید بیش از ۱۰ مگابایت باشد.',
+      error: 'حجم تصویر باید کمتر از ۱۰ مگابایت باشد.',
     };
   }
 

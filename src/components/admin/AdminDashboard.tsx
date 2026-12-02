@@ -94,14 +94,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
           <div>
             <h2 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
-              <span>داشبورد وضعیت سامانه مالتو</span>
+              <span>داشبورد مدیریت مالتو</span>
               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
-                <span>داده‌های زنده پایگاه داده</span>
+                <span>آمار زنده</span>
               </span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              نظارت لحظه‌ای بر آمار بازدیدها، کاربران آنلاین، کالاهای ثبت‌شده و حساب‌های کاربری
+              آمار بازدیدها، کاربران آنلاین و آگهی‌ها
             </p>
           </div>
         </div>
@@ -130,7 +130,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:border-slate-300 transition-all relative overflow-hidden"
         >
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold text-slate-500">بازدیدهای وبسایت</span>
+            <span className="text-xs font-semibold text-slate-500">بازدیدهای سایت</span>
             <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
               <Eye className="w-4 h-4" />
             </div>
@@ -141,7 +141,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="text-2xl font-bold text-slate-900 tracking-tight">
                 {toPersianNum(metrics?.visits.today ?? 0)}
               </div>
-              <div className="text-[11px] text-slate-500">بازدید کل امروز</div>
+              <div className="text-[11px] text-slate-500">بازدید امروز</div>
             </div>
 
             <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-2 text-xs">
@@ -152,7 +152,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[11px]">کل زمان‌ها:</span>
+                <span className="text-slate-400 block text-[11px]">کل:</span>
                 <span className="font-semibold text-slate-800">
                   {toPersianNum(metrics?.visits.allTime ?? 0)}
                 </span>
@@ -178,14 +178,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="text-2xl font-bold text-emerald-700 tracking-tight flex items-center gap-2">
                 <span>{toPersianNum(metrics?.onlineUsers.currentlyOnline ?? 1)}</span>
                 <span className="text-xs font-normal text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60">
-                  فعال لحظه‌ای
+                  فعال
                 </span>
               </div>
-              <div className="text-[11px] text-slate-500">کاربران هم‌اکنون آنلاین</div>
+              <div className="text-[11px] text-slate-500">هم‌اکنون آنلاین</div>
             </div>
 
             <div className="pt-2 border-t border-slate-100 text-xs flex items-center justify-between">
-              <span className="text-slate-500 text-[11px]">کل کاربران آنلاین امروز:</span>
+              <span className="text-slate-500 text-[11px]">آنلاین‌های امروز:</span>
               <span className="font-semibold text-slate-800">
                 {toPersianNum(metrics?.onlineUsers.today ?? 0)} کاربر
               </span>
@@ -200,7 +200,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:border-emerald-300 hover:shadow-sm transition-all cursor-pointer group"
         >
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold text-slate-500">کالاهای اهدایی</span>
+            <span className="text-xs font-semibold text-slate-500">آگهی‌ها</span>
             <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center group-hover:bg-amber-100 transition-colors">
               <Package className="w-4 h-4" />
             </div>
@@ -211,7 +211,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="text-2xl font-bold text-slate-900 tracking-tight">
                 {toPersianNum(metrics?.items.today ?? 0)}
               </div>
-              <div className="text-[11px] text-slate-500">کالای جدید ثبت‌شده امروز</div>
+              <div className="text-[11px] text-slate-500">ثبت‌شده امروز</div>
             </div>
 
             <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-2 text-xs">
@@ -222,7 +222,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[11px]">کل کالاها:</span>
+                <span className="text-slate-400 block text-[11px]">کل آگهی‌ها:</span>
                 <span className="font-semibold text-slate-800">
                   {toPersianNum(metrics?.items.allTime ?? 0)}
                 </span>
@@ -238,7 +238,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:border-emerald-300 hover:shadow-sm transition-all cursor-pointer group"
         >
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold text-slate-500">کاربران سامانه</span>
+            <span className="text-xs font-semibold text-slate-500">کاربران</span>
             <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center group-hover:bg-purple-100 transition-colors">
               <Users className="w-4 h-4" />
             </div>
@@ -249,11 +249,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="text-2xl font-bold text-slate-900 tracking-tight">
                 {toPersianNum(metrics?.users.loggedInToday ?? 0)}
               </div>
-              <div className="text-[11px] text-slate-500">کاربران واردشده امروز</div>
+              <div className="text-[11px] text-slate-500">ورود امروز</div>
             </div>
 
             <div className="pt-2 border-t border-slate-100 text-xs flex items-center justify-between">
-              <span className="text-slate-500 text-[11px]">کل کاربران عضو سامانه:</span>
+              <span className="text-slate-500 text-[11px]">کل کاربران:</span>
               <span className="font-semibold text-slate-800">
                 {toPersianNum(metrics?.users.totalUsers ?? 0)} حساب
               </span>
@@ -271,17 +271,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div>
             <h3 className="text-sm sm:text-base font-bold text-slate-800 flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-emerald-600" />
-              <span>نمودار بازدیدهای روزانه وبسایت</span>
+              <span>بازدیدهای روزانه</span>
             </h3>
             <p className="text-xs text-slate-500 mt-1">
-              روند تغییرات ترافیک و مراجعات روزانه کاربران به وبسایت مالتو در ۱۴ روز گذشته
+              آمار بازدید مالتو در ۱۴ روز گذشته
             </p>
           </div>
 
           <div className="flex items-center gap-3 text-xs">
             <div className="flex items-center gap-1.5 text-slate-600">
               <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />
-              <span>تعداد بازدید روزانه</span>
+              <span>بازدید روزانه</span>
             </div>
             {chartMetrics && (
               <span className="text-slate-400 bg-slate-100 px-2 py-0.5 rounded-md font-mono text-[11px]">
@@ -295,7 +295,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <div className="relative w-full h-64 sm:h-72">
           {chartData.length === 0 ? (
             <div className="h-full flex items-center justify-center text-xs text-slate-400">
-              در حال دریافت داده‌های بازدید از پایگاه داده فایربیس...
+              در حال دریافت آمار...
             </div>
           ) : (
             <div className="w-full h-full flex flex-col justify-end">
@@ -375,10 +375,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
             <div>
               <h4 className="text-sm font-bold text-slate-800 group-hover:text-emerald-700 transition-colors">
-                مدیریت و فهرست کاربران وارد شده
+                فهرست کاربران
               </h4>
               <p className="text-xs text-slate-500 mt-0.5">
-                مشاهده اسامی، شماره تماس، شهر و تعداد کالاهای ثبت‌شده هر کاربر
+                مشاهده نام، شماره تماس، شهر و آگهی‌های هر کاربر
               </p>
             </div>
           </div>
@@ -395,10 +395,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
             <div>
               <h4 className="text-sm font-bold text-slate-800 group-hover:text-emerald-700 transition-colors">
-                مدیریت و فهرست کالاهای ثبت‌شده
+                فهرست آگهی‌ها
               </h4>
               <p className="text-xs text-slate-500 mt-0.5">
-                بررسی کالاهای جدید، دسته‌بندی، موقعیت مکانی و وضعیت تحویل
+                بررسی آگهی‌های جدید، دسته‌بندی، محله و وضعیت تحویل
               </p>
             </div>
           </div>

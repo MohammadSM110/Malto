@@ -6,7 +6,15 @@ import { ConditionBadge, CategoryPill, Badge } from '../design-system/components
 import { ExploreItem, EXPLORE_ITEMS } from '../data/exploreData.ts';
 import { getPublicShareUrl } from '../lib/api.ts';
 import { useAuth } from '../context/AuthContext.tsx';
-import { createItemRequest, incrementItemViews } from '../lib/firestoreService.ts';
+import {
+  createItemRequest,
+  incrementItemViews,
+  isItemSaved,
+  toggleSavedItem,
+  recordRecentlyViewed,
+  createUserReport,
+} from '../lib/firestoreService.ts';
+import { ReportCategory } from '../types/backend.ts';
 import {
   ArrowRight,
   Heart,
@@ -59,7 +67,7 @@ export const ItemDetailPage: React.FC<ItemDetailPageProps> = ({
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [claimMessage, setClaimMessage] = useState(
-    `سلام ${item.donorName} عزیز، من به این هدیه نیاز دارم و شرایط دریافت آن را دارم. در صورت تمایل می‌توانم جهت تحویل هماهنگ کنم.`
+    `سلام ${item.donorName} عزیز، اگر هنوز موجود است خوشحال می‌شوم این هدیه را دریافت کنم. برای تحویل هماهنگ می‌کنم.`
   );
   const [pickupOption, setPickupOption] = useState<'pickup' | 'courier' | 'any'>('pickup');
   const [agreedToFreeTerms, setAgreedToFreeTerms] = useState(true);
@@ -67,18 +75,55 @@ export const ItemDetailPage: React.FC<ItemDetailPageProps> = ({
   const [claimSuccess, setClaimSuccess] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Increment item views on first render
+  const [reportCategory, setReportCategory] = useState<ReportCategory>('payment_demand');
+  const [reportReason, setReportReason] = useState<string>('اهداکننده تقاضای وجه یا بیعانه کرده است');
+  const [reportDetails, setReportDetails] = useState<string>('');
+  const [isSubmittingReport, setIsSubmittingReport] = useState(false);
+
+  const activeUserId = userProfile?.uid || currentUser?.uid || '';
+
+  // Increment item views and record deduplicated recently-viewed history
   React.useEffect(() => {
     if (item.id) {
       incrementItemViews(item.id);
     }
-  }, [item.id]);
+    if (activeUserId && item.id) {
+      recordRecentlyViewed(activeUserId, {
+        id: item.id,
+        title: item.title,
+        imageUrl: item.imageUrl,
+        category: item.category,
+        categoryLabel: item.categoryLabel,
+        city: item.city,
+        district: item.district,
+        status: (item as any).status || 'available',
+        donorName: item.donorName,
+      }).catch(console.warn);
+    }
+  }, [item.id, activeUserId]);
+
+  // Sync saved/bookmarked status across sessions
+  React.useEffect(() => {
+    let mounted = true;
+    if (!activeUserId || !item.id) {
+      setIsBookmarked(false);
+      return;
+    }
+    isItemSaved(activeUserId, item.id)
+      .then((saved) => {
+        if (mounted) setIsBookmarked(saved);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [activeUserId, item.id]);
 
   // Protected claim initiation
   const handleInitiateClaim = () => {
     requireAuth({
-      title: 'ورود به حساب برای درخواست این هدیه',
-      description: `برای ارسال پیام به اهداکننده «${item.title}» و ثبت درخواست، لطفاً وارد حساب خود شوید.`,
+      title: 'ورود برای درخواست هدیه',
+      description: `برای ارسال درخواست «${item.title}» به اهداکننده، وارد حسابتان شوید.`,
       actionType: 'request_item',
       onAuthenticated: () => {
         setIsClaimModalOpen(true);
@@ -88,12 +133,30 @@ export const ItemDetailPage: React.FC<ItemDetailPageProps> = ({
 
   const handleBookmarkToggle = () => {
     requireAuth({
-      title: 'ورود برای نشان‌کردن هدیه',
-      description: 'برای ذخیره و مدیریت این هدیه در لیست نشان‌شده‌های شخصی، لطفاً وارد شوید.',
+      title: 'ورود برای نشان کردن هدیه',
+      description: 'برای ذخیره این هدیه در فهرست نشان‌شده‌ها، وارد حسابتان شوید.',
       actionType: 'manage_content',
-      onAuthenticated: () => {
-        setIsBookmarked((prev) => !prev);
-        showToast(!isBookmarked ? 'هدیه به نشان‌شده‌ها افزوده شد' : 'هدیه از نشان‌شده‌ها حذف شد');
+      onAuthenticated: async () => {
+        const uid = userProfile?.uid || currentUser?.uid;
+        if (!uid) return;
+        try {
+          const nextSaved = await toggleSavedItem(uid, {
+            id: item.id,
+            title: item.title,
+            imageUrl: item.imageUrl,
+            category: item.category,
+            categoryLabel: item.categoryLabel,
+            condition: item.condition,
+            city: item.city,
+            district: item.district,
+            status: (item as any).status || 'available',
+            donorName: item.donorName,
+          });
+          setIsBookmarked(nextSaved);
+          showToast(nextSaved ? 'به نشان‌شده‌ها اضافه شد' : 'از نشان‌شده‌ها حذف شد');
+        } catch {
+          showToast('ذخیره انجام نشد. دوباره امتحان کنید.');
+        }
       },
     });
   };
@@ -112,18 +175,9 @@ export const ItemDetailPage: React.FC<ItemDetailPageProps> = ({
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  const handleToggleBookmark = () => {
-    setIsBookmarked(!isBookmarked);
-    showToast(
-      !isBookmarked
-        ? 'به لیست نشان‌شده‌های شما افزوده شد'
-        : 'از لیست نشان‌شده‌ها حذف شد'
-    );
-  };
-
   const handleCopyShareLink = () => {
     navigator.clipboard?.writeText?.(getPublicShareUrl(item.id));
-    showToast('لینک هدیه در حافظه کپی شد');
+    showToast('لینک هدیه کپی شد');
     setIsShareModalOpen(false);
   };
 
@@ -141,7 +195,7 @@ export const ItemDetailPage: React.FC<ItemDetailPageProps> = ({
       handleInitiateClaim();
       return;
     }
-    const requesterName = userProfile?.displayName || currentUser?.displayName || 'کاربر متقاضی مالتو';
+    const requesterName = userProfile?.displayName || currentUser?.displayName || 'کاربر مالتو';
 
     setIsSubmittingClaim(true);
     try {
@@ -160,14 +214,14 @@ export const ItemDetailPage: React.FC<ItemDetailPageProps> = ({
       setIsSubmittingClaim(false);
       setClaimSuccess(true);
       onRequestSubmitted?.(item, claimMessage);
-      showToast(`درخواست شما برای «${item.title}» در پایگاه مالتو ثبت شد.`);
+      showToast(`درخواست شما برای «${item.title}» ثبت شد.`);
       setTimeout(() => {
         setIsClaimModalOpen(false);
         setClaimSuccess(false);
       }, 1500);
     } catch (err: any) {
       setIsSubmittingClaim(false);
-      showToast('خطا در ثبت درخواست در پایگاه داده مالتو.');
+      showToast('مشکلی در ثبت درخواست پیش آمد. دوباره امتحان کنید.');
     }
   };
 
@@ -192,7 +246,7 @@ export const ItemDetailPage: React.FC<ItemDetailPageProps> = ({
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0F172A] bg-white hover:bg-[#F1F5F9] border border-[#E2E8F0] rounded-xl transition-all shadow-xs cursor-pointer group"
           >
             <ArrowRight size={16} className="text-[#64748B] group-hover:-translate-x-0.5 transition-transform" />
-            <span>بازگشت به فهرست</span>
+            <span>بازگشت</span>
           </button>
 
           <div className="hidden sm:flex items-center gap-2 text-xs text-[#94A3B8] pe-2">
@@ -384,7 +438,7 @@ export const ItemDetailPage: React.FC<ItemDetailPageProps> = ({
               <span>•</span>
               <span className="flex items-center gap-1">
                 <Clock size={14} className="text-[#94A3B8]" />
-                <span>ثبت شده {item.timeAgo}</span>
+                <span>ثبت {item.timeAgo}</span>
               </span>
             </div>
           </div>
@@ -511,11 +565,11 @@ export const ItemDetailPage: React.FC<ItemDetailPageProps> = ({
                 className="w-full text-sm font-bold shadow-md h-12 flex items-center justify-center gap-2"
               >
                 <Send size={16} />
-                <span>درخواست دریافت این هدیه (رایگان)</span>
+                <span>درخواست این هدیه (رایگان)</span>
               </Button>
 
               <p className="text-[11px] text-[#64748B] text-center">
-                با ثبت درخواست، پیام شما مستقیماً برای اهداکننده ارسال و گفتگو آغاز می‌شود.
+                با ثبت درخواست، پیام شما مستقیم برای اهداکننده ارسال می‌شود.
               </p>
             </div>
           )}
@@ -607,7 +661,7 @@ export const ItemDetailPage: React.FC<ItemDetailPageProps> = ({
                   </div>
                   <h4 className="text-base font-bold text-[#0F172A]">درخواست شما ثبت شد!</h4>
                   <p className="text-xs text-[#64748B] max-w-sm">
-                    پیام شما به {item.donorName} ارسال گردید. به محض پاسخ اهداکننده، هماهنگی تحویل در تب پیام‌ها انجام خواهد شد.
+                    پیام شما به {item.donorName} ارسال شد. پس از پاسخ اهداکننده، می‌توانید در بخش پیام‌ها هماهنگ کنید.
                   </p>
                 </div>
               ) : (
@@ -767,7 +821,52 @@ export const ItemDetailPage: React.FC<ItemDetailPageProps> = ({
       {/* ========================================================================= */}
       {isReportModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-sm bg-white rounded-3xl shadow-xl border border-[#E2E8F0] p-5 flex flex-col gap-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!activeUserId) {
+                setIsReportModalOpen(false);
+                requireAuth({
+                  title: 'ورود برای ثبت گزارش تخلف',
+                  description: 'برای ثبت و پیگیری گزارش تخلف در مرکز گزارش‌های شما، لطفاً وارد حساب شوید.',
+                  actionType: 'manage_content',
+                  onAuthenticated: () => setIsReportModalOpen(true),
+                });
+                return;
+              }
+              setIsSubmittingReport(true);
+              const categoryLabelMap: Record<ReportCategory, string> = {
+                payment_demand: 'درخواست وجه یا بیعانه',
+                unavailable_item: 'کالای ناموجود یا واگذارشده',
+                fake_listing: 'اطلاعات یا تصاویر غیرواقعی',
+                inappropriate_content: 'محتوای نامناسب یا غیرمجاز',
+                user_behavior: 'رفتار نامناسب کاربر',
+                other: 'سایر موارد',
+              };
+              try {
+                await createUserReport({
+                  reporterId: activeUserId,
+                  reporterName: userProfile?.displayName || currentUser?.displayName || 'کاربر مالتو',
+                  targetType: 'item',
+                  targetId: item.id,
+                  targetTitle: item.title,
+                  targetOwnerName: item.donorName,
+                  category: reportCategory,
+                  categoryLabel: categoryLabelMap[reportCategory],
+                  reason: reportReason,
+                  details: reportDetails,
+                });
+                showToast('گزارش شما ثبت شد و در بخش «گزارش‌های من» قابل پیگیری است.');
+                setIsReportModalOpen(false);
+                setReportDetails('');
+              } catch {
+                showToast('ثبت گزارش انجام نشد. دوباره امتحان کنید.');
+              } finally {
+                setIsSubmittingReport(false);
+              }
+            }}
+            className="w-full max-w-md bg-white rounded-3xl shadow-xl border border-[#E2E8F0] p-5 flex flex-col gap-4"
+          >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-rose-600">
                 <AlertTriangle size={18} />
@@ -782,29 +881,62 @@ export const ItemDetailPage: React.FC<ItemDetailPageProps> = ({
               </button>
             </div>
             <p className="text-xs text-[#64748B] leading-relaxed">
-              مالتو ۱۰۰٪ رایگان است. چنانچه اهداکننده از شما تقاضای پول، بیعانه یا شیرینی کرد، یا کالا غیرواقعی بود، گزارش دهید:
+              مالتو ۱۰۰٪ رایگان است. نتیجه بررسی این گزارش در بخش «گزارش‌های من» در حساب کاربری شما نمایش داده می‌شود.
             </p>
             <div className="flex flex-col gap-2 text-xs">
-              {[
-                'اهداکننده تقاضای وجه یا بیعانه کرده است',
-                'کالا فروخته شده یا دیگر موجود نیست',
-                'تصاویر یا اطلاعات غیرواقعی است',
-                'کالای غیرمجاز یا نامناسب',
-              ].map((reason, idx) => (
+              {(
+                [
+                  { cat: 'payment_demand', text: 'اهداکننده تقاضای وجه یا بیعانه کرده است' },
+                  { cat: 'unavailable_item', text: 'کالا فروخته شده یا دیگر موجود نیست' },
+                  { cat: 'fake_listing', text: 'تصاویر یا اطلاعات غیرواقعی است' },
+                  { cat: 'inappropriate_content', text: 'کالای غیرمجاز یا نامناسب' },
+                ] as const
+              ).map((opt) => (
                 <button
-                  key={idx}
+                  key={opt.cat}
                   type="button"
                   onClick={() => {
-                    showToast('گزارش شما برای تیم نظارت مالتو ارسال شد.');
-                    setIsReportModalOpen(false);
+                    setReportCategory(opt.cat);
+                    setReportReason(opt.text);
                   }}
-                  className="p-2.5 rounded-xl border border-[#E2E8F0] hover:border-rose-300 hover:bg-rose-50 text-start text-[#334155] hover:text-rose-700 transition-all cursor-pointer"
+                  className={cn(
+                    'p-2.5 rounded-xl border text-start transition-all cursor-pointer',
+                    reportCategory === opt.cat
+                      ? 'border-rose-400 bg-rose-50 text-rose-800 font-semibold'
+                      : 'border-[#E2E8F0] text-[#334155] hover:border-rose-200 hover:bg-rose-50/50'
+                  )}
                 >
-                  {reason}
+                  {opt.text}
                 </button>
               ))}
             </div>
-          </div>
+            <div>
+              <label className="text-xs font-semibold text-[#0F172A] block mb-1.5">
+                توضیحات تکمیلی (اختیاری)
+              </label>
+              <textarea
+                rows={2}
+                value={reportDetails}
+                onChange={(e) => setReportDetails(e.target.value)}
+                placeholder="جزئیات بیشتر برای تیم بررسی..."
+                className="w-full text-xs p-3 rounded-2xl border border-[#CBD5E1] focus:ring-2 focus:ring-rose-500/20 focus:border-rose-400 outline-none text-[#0F172A]"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#F1F5F9]">
+              <Button type="button" variant="ghost" size="sm" onClick={() => setIsReportModalOpen(false)}>
+                انصراف
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={isSubmittingReport}
+                className="bg-rose-600 hover:bg-rose-700"
+              >
+                {isSubmittingReport ? 'در حال ثبت...' : 'ارسال گزارش'}
+              </Button>
+            </div>
+          </form>
         </div>
       )}
     </div>

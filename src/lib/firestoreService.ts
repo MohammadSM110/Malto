@@ -8,17 +8,34 @@ import {
   deleteDoc,
   query,
   where,
-  orderBy,
   limit,
   onSnapshot,
   increment,
+  writeBatch,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from './firebase.ts';
+import { db, auth, handleFirestoreError, OperationType } from './firebase.ts';
 import {
   GiveawayItemDoc,
   ItemRequestDoc,
   NotificationDoc,
   UserProfile,
+  UserPrivateDoc,
+  PrivacySettings,
+  NotificationSettings,
+  ImpactGoals,
+  SavedItemDoc,
+  RecentlyViewedDoc,
+  UserReportDoc,
+  ReportCategory,
+  ReportStatus,
+  SupportTicketDoc,
+  SupportCategory,
+  SupportTicketStatus,
+  SupportMessageDoc,
+  EnvironmentalLogDoc,
+  EnvironmentalLogType,
+  EnvironmentalLogStatus,
+  ImpactConfigDoc,
   CategoryDoc,
   LocationDoc,
   RequestStatus,
@@ -27,6 +44,7 @@ import {
   OnlineSessionDoc,
   DailyVisitPoint,
 } from '../types/backend.ts';
+import { DEFAULT_IMPACT_CONFIG, DEFAULT_IMPACT_GOALS } from './impactCalculator.ts';
 import { EXPLORE_ITEMS, EXPLORE_CATEGORIES, DISTRICTS } from '../data/exploreData.ts';
 import { IRAN_CITIES_DATA } from '../data/locationsData.ts';
 import { normalizeIranianPhone } from '../utils/phoneUtils.ts';
@@ -34,9 +52,16 @@ import { normalizeIranianPhone } from '../utils/phoneUtils.ts';
 // Collection names
 export const COLLECTIONS = {
   USERS: 'users',
+  USER_PRIVATE: 'user_private',
   ITEMS: 'items',
   REQUESTS: 'requests',
   NOTIFICATIONS: 'notifications',
+  SAVED_ITEMS: 'saved_items',
+  RECENTLY_VIEWED: 'recently_viewed',
+  REPORTS: 'reports',
+  SUPPORT_TICKETS: 'support_tickets',
+  ENVIRONMENTAL_LOGS: 'environmental_logs',
+  IMPACT_CONFIG: 'impact_config',
   CATEGORIES: 'categories',
   LOCATIONS: 'locations',
   ADMINS: 'admins',
@@ -324,8 +349,8 @@ export async function createItemRequest(
       await createNotification({
         userId: data.donorId,
         type: 'new_request',
-        title: 'درخواست جدید برای هدیه شما',
-        body: `${data.requesterName} برای دریافت «${data.itemTitle}» پیامی ارسال کرد.`,
+        title: 'درخواست جدید',
+        body: `${data.requesterName} برای «${data.itemTitle}» درخواست فرستاد.`,
         itemId: data.itemId,
         requestId: id,
       });
@@ -414,10 +439,10 @@ export async function updateRequestStatus(
       await createNotification({
         userId: requesterId,
         type: isAccepted ? 'request_accepted' : 'request_declined',
-        title: isAccepted ? 'درخواست شما تایید شد!' : 'وضعیت درخواست هدیه',
+        title: isAccepted ? 'درخواست شما تایید شد!' : 'درخواست تایید نشد',
         body: isAccepted
-          ? `درخواست شما برای «${itemTitle}» توسط اهداکننده تایید شد. لطفاً برای تحویل هماهنگ کنید.`
-          : `متاسفانه درخواست شما برای «${itemTitle}» تایید نشد. می‌توانید کالاهای دیگر را بررسی کنید.`,
+          ? `درخواست شما برای «${itemTitle}» تایید شد. برای تحویل با اهداکننده هماهنگ کنید.`
+          : `درخواست شما برای «${itemTitle}» تایید نشد. می‌توانید آگهی‌های دیگر را ببینید.`,
         requestId,
       });
     }
@@ -491,6 +516,21 @@ export async function markNotificationAsRead(notificationId: string): Promise<vo
 // USER PROFILES
 // -----------------------------------------------------------------------------
 
+export const DEFAULT_PRIVACY_SETTINGS: PrivacySettings = {
+  showCityPublicly: true,
+  showDistrictOnItems: true,
+  allowDirectRequestMessages: true,
+  hidePhoneFromAllUsers: true,
+};
+
+export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
+  newRequests: true,
+  requestUpdates: true,
+  supportReplies: true,
+  reportUpdates: true,
+  impactMilestones: true,
+};
+
 export async function getUserProfile(uid: string): Promise<UserProfile | null> {
   const path = `${COLLECTIONS.USERS}/${uid}`;
   try {
@@ -503,9 +543,87 @@ export async function getUserProfile(uid: string): Promise<UserProfile | null> {
   }
 }
 
+export async function getUserPrivate(uid: string): Promise<UserPrivateDoc | null> {
+  const path = `${COLLECTIONS.USER_PRIVATE}/${uid}`;
+  try {
+    if (!auth.currentUser || auth.currentUser.uid !== uid) {
+      const cached = localStorage.getItem(`maalto_user_private_${uid}`);
+      return cached ? (JSON.parse(cached) as UserPrivateDoc) : null;
+    }
+    const ref = doc(db, COLLECTIONS.USER_PRIVATE, uid);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return null;
+    const data = snap.data() as UserPrivateDoc;
+    try {
+      localStorage.setItem(`maalto_user_private_${uid}`, JSON.stringify(data));
+    } catch {}
+    return data;
+  } catch (error) {
+    console.warn('User private fetch notice:', path, error);
+    try {
+      const cached = localStorage.getItem(`maalto_user_private_${uid}`);
+      return cached ? (JSON.parse(cached) as UserPrivateDoc) : null;
+    } catch {
+      return null;
+    }
+  }
+}
+
+export async function upsertUserPrivate(
+  uid: string,
+  updates: Partial<UserPrivateDoc>
+): Promise<UserPrivateDoc> {
+  const existing = await getUserPrivate(uid);
+  const merged: UserPrivateDoc = {
+    uid,
+    phoneNumber: updates.phoneNumber ?? existing?.phoneNumber ?? '',
+    phoneVerified: updates.phoneVerified ?? existing?.phoneVerified ?? false,
+    phoneVerifiedAt: updates.phoneVerifiedAt ?? existing?.phoneVerifiedAt,
+    email: updates.email ?? existing?.email ?? '',
+    address: updates.address ?? existing?.address ?? '',
+    privacySettings: {
+      ...DEFAULT_PRIVACY_SETTINGS,
+      ...(existing?.privacySettings || {}),
+      ...(updates.privacySettings || {}),
+      hidePhoneFromAllUsers: true,
+    },
+    notificationSettings: {
+      ...DEFAULT_NOTIFICATION_SETTINGS,
+      ...(existing?.notificationSettings || {}),
+      ...(updates.notificationSettings || {}),
+    },
+    impactGoals: {
+      ...DEFAULT_IMPACT_GOALS,
+      ...(existing?.impactGoals || {}),
+      ...(updates.impactGoals || {}),
+      updatedAt: new Date().toISOString(),
+    },
+    updatedAt: new Date().toISOString(),
+  };
+
+  try {
+    localStorage.setItem(`maalto_user_private_${uid}`, JSON.stringify(merged));
+  } catch {}
+
+  if (auth.currentUser && auth.currentUser.uid === uid) {
+    const path = `${COLLECTIONS.USER_PRIVATE}/${uid}`;
+    try {
+      const ref = doc(db, COLLECTIONS.USER_PRIVATE, uid);
+      await setDoc(ref, cleanFirestoreData(merged), { merge: true });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+  }
+
+  return merged;
+}
+
 export async function upsertUserProfile(
   profile: Partial<UserProfile> & { uid: string; displayName: string }
 ): Promise<UserProfile> {
+  const nowIso = new Date().toISOString();
+  const hasFirebaseSession = Boolean(auth.currentUser && auth.currentUser.uid === profile.uid);
+
   const finalProfile: UserProfile = {
     uid: profile.uid,
     displayName: profile.displayName,
@@ -514,16 +632,24 @@ export async function upsertUserProfile(
     city: profile.city || 'تهران',
     district: profile.district || 'شهرک غرب',
     bio: profile.bio || 'عضو جامعه اهدای رایگان مالتو',
+    address: profile.address,
     phoneNumber: profile.phoneNumber || '',
+    phoneVerified: Boolean(profile.phoneVerified),
+    phoneVerifiedAt: profile.phoneVerifiedAt,
+    isVerified: Boolean(profile.isVerified || profile.phoneVerified),
     accountPassword: profile.accountPassword || '',
-    lastLoginAt: profile.lastLoginAt || new Date().toISOString(),
+    lastLoginAt: profile.lastLoginAt || nowIso,
     itemsCount: profile.itemsCount ?? 0,
     donatedCount: profile.donatedCount ?? 0,
     receivedCount: profile.receivedCount ?? 0,
-    createdAt: profile.createdAt || new Date().toISOString(),
+    privacySettings: profile.privacySettings || DEFAULT_PRIVACY_SETTINGS,
+    notificationSettings: profile.notificationSettings || DEFAULT_NOTIFICATION_SETTINGS,
+    impactGoals: profile.impactGoals || DEFAULT_IMPACT_GOALS,
+    createdAt: profile.createdAt || nowIso,
+    updatedAt: nowIso,
   };
 
-  // Always cache locally first so user operations never stall or break
+  // Cache locally first so user operations remain responsive offline
   try {
     if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
       localStorage.setItem('maalto_local_user_profile', JSON.stringify(finalProfile));
@@ -535,9 +661,46 @@ export async function upsertUserProfile(
 
   try {
     const userRef = doc(db, COLLECTIONS.USERS, profile.uid);
-    const cleanedProfile = cleanFirestoreData(finalProfile);
-    // Atomic upsert with merge: true avoids redundant getDoc network round-trip
-    await setDoc(userRef, cleanedProfile, { merge: true });
+    // Keep public user doc strictly free of PII when signed in with Firebase Auth
+    const publicSafeProfile: Record<string, any> = {
+      uid: finalProfile.uid,
+      displayName: finalProfile.displayName,
+      avatarUrl: finalProfile.avatarUrl,
+      city: finalProfile.city,
+      district: finalProfile.district,
+      bio: finalProfile.bio,
+      phoneVerified: finalProfile.phoneVerified,
+      isVerified: finalProfile.isVerified,
+      lastLoginAt: finalProfile.lastLoginAt,
+      itemsCount: finalProfile.itemsCount,
+      donatedCount: finalProfile.donatedCount,
+      receivedCount: finalProfile.receivedCount,
+      createdAt: finalProfile.createdAt,
+      updatedAt: finalProfile.updatedAt,
+    };
+
+    if (!hasFirebaseSession) {
+      // Legacy phone fallback accounts without Firebase Email/Password auth
+      if (finalProfile.email) publicSafeProfile.email = finalProfile.email;
+      if (finalProfile.phoneNumber) publicSafeProfile.phoneNumber = finalProfile.phoneNumber;
+      if (finalProfile.accountPassword) publicSafeProfile.accountPassword = finalProfile.accountPassword;
+    }
+
+    await setDoc(userRef, cleanFirestoreData(publicSafeProfile), { merge: true });
+
+    if (hasFirebaseSession) {
+      await upsertUserPrivate(profile.uid, {
+        phoneNumber: finalProfile.phoneNumber,
+        phoneVerified: finalProfile.phoneVerified,
+        phoneVerifiedAt: finalProfile.phoneVerifiedAt,
+        email: finalProfile.email,
+        address: finalProfile.address,
+        privacySettings: finalProfile.privacySettings,
+        notificationSettings: finalProfile.notificationSettings,
+        impactGoals: finalProfile.impactGoals,
+      });
+    }
+
     return finalProfile;
   } catch (error) {
     console.warn('Firestore user profile sync warning (operating in resilient local mode):', error);
@@ -670,6 +833,7 @@ export async function getLocations(): Promise<LocationDoc[]> {
 
 // Global memory cache to prevent repeated redundant seed checks
 let isCatalogAlreadySeeded = false;
+let seedInFlightPromise: Promise<boolean> | null = null;
 
 /**
  * Seed initial sample catalog of 30 realistic giveaway items, active donor users, and locations into Firestore
@@ -684,16 +848,32 @@ export async function seedInitialDataIfEmpty(currentUserId?: string): Promise<bo
     }
   } catch {}
 
-  try {
-    // 2. Fast single-document probe: If the catalog already has items, immediately mark seeded
-    if (EXPLORE_ITEMS.length > 0) {
-      try {
+  if (seedInFlightPromise) {
+    return seedInFlightPromise;
+  }
+
+  seedInFlightPromise = (async () => {
+    try {
+      // 2. Fast single-document probe: If the catalog already has items, immediately mark seeded
+      if (EXPLORE_ITEMS.length > 0) {
         const sampleRef = doc(db, COLLECTIONS.ITEMS, EXPLORE_ITEMS[0].id);
+        let probeTimedOut = false;
         const sampleSnap = await Promise.race([
           getDoc(sampleRef),
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500))
+          new Promise<null>((resolve) =>
+            setTimeout(() => {
+              probeTimedOut = true;
+              resolve(null);
+            }, 3000)
+          ),
         ]);
-        if (sampleSnap && sampleSnap.exists()) {
+
+        // If network is offline/slow or timed out, do not flood Firestore with 80+ seed writes
+        if (probeTimedOut || !sampleSnap) {
+          return false;
+        }
+
+        if (sampleSnap.exists()) {
           isCatalogAlreadySeeded = true;
           try {
             if (typeof window !== 'undefined') {
@@ -702,10 +882,7 @@ export async function seedInitialDataIfEmpty(currentUserId?: string): Promise<bo
           } catch {}
           return false;
         }
-      } catch (err) {
-        console.warn('Catalog probe note:', err);
       }
-    }
 
     let seededCount = 0;
 
@@ -787,15 +964,27 @@ export async function seedInitialDataIfEmpty(currentUserId?: string): Promise<bo
       await initializeAnalyticsBaseline();
     }
 
-    if (seededCount > 0) {
-      console.info(`Successfully seeded ${seededCount} new giveaway items and users database into Firestore.`);
-      return true;
+      isCatalogAlreadySeeded = true;
+      try {
+        if (typeof window !== 'undefined') {
+          sessionStorage.setItem('maalto_catalog_seeded', 'true');
+        }
+      } catch {}
+
+      if (seededCount > 0) {
+        console.info(`Successfully seeded ${seededCount} new giveaway items and users database into Firestore.`);
+        return true;
+      }
+      return false;
+    } catch (e) {
+      console.warn('Seeding check note:', e);
+      return false;
+    } finally {
+      seedInFlightPromise = null;
     }
-    return false;
-  } catch (e) {
-    console.warn('Seeding check note:', e);
-    return false;
-  }
+  })();
+
+  return seedInFlightPromise;
 }
 
 // -----------------------------------------------------------------------------
@@ -1297,7 +1486,7 @@ export async function blockUserForAdmin(
   await updateDoc(userRef, {
     isBlocked,
     blockedAt: isBlocked ? new Date().toISOString() : null,
-    blockedReason: isBlocked ? (reason || 'توسط مدیر سامانه مسدود شد') : null,
+    blockedReason: isBlocked ? (reason || 'حساب کاربری مسدود شد') : null,
   });
 
   // Also update local storage if the user blocked is the current local user
@@ -1308,7 +1497,7 @@ export async function blockUserForAdmin(
       if (parsed.uid === userId) {
         parsed.isBlocked = isBlocked;
         parsed.blockedAt = isBlocked ? new Date().toISOString() : null;
-        parsed.blockedReason = isBlocked ? (reason || 'توسط مدیر سامانه مسدود شد') : null;
+        parsed.blockedReason = isBlocked ? (reason || 'حساب کاربری مسدود شد') : null;
         localStorage.setItem('maalto_user_profile', JSON.stringify(parsed));
       }
     }
@@ -1413,5 +1602,942 @@ export async function getUidByPhone(phone: string): Promise<string | null> {
 
   return null;
 }
+
+// -----------------------------------------------------------------------------
+// ACCOUNT DELETION & LISTING / REQUEST LIFECYCLE
+// -----------------------------------------------------------------------------
+
+export async function deactivateItem(itemId: string): Promise<void> {
+  const path = `${COLLECTIONS.ITEMS}/${itemId}`;
+  try {
+    await updateDoc(doc(db, COLLECTIONS.ITEMS, itemId), {
+      status: 'inactive' as ItemStatus,
+      deactivatedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function reactivateItem(itemId: string): Promise<void> {
+  const path = `${COLLECTIONS.ITEMS}/${itemId}`;
+  try {
+    const expiresAt = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
+    await updateDoc(doc(db, COLLECTIONS.ITEMS, itemId), {
+      status: 'available' as ItemStatus,
+      expiresAt,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function renewItem(itemId: string): Promise<void> {
+  const path = `${COLLECTIONS.ITEMS}/${itemId}`;
+  try {
+    const nowIso = new Date().toISOString();
+    const expiresAt = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
+    await updateDoc(doc(db, COLLECTIONS.ITEMS, itemId), {
+      status: 'available' as ItemStatus,
+      expiresAt,
+      updatedAt: nowIso,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function cancelItemRequest(requestId: string): Promise<void> {
+  const path = `${COLLECTIONS.REQUESTS}/${requestId}`;
+  try {
+    await updateDoc(doc(db, COLLECTIONS.REQUESTS, requestId), {
+      status: 'cancelled' as RequestStatus,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function completeItemRequest(
+  requestId: string,
+  itemId?: string,
+  notifyUserId?: string,
+  itemTitle?: string
+): Promise<void> {
+  const path = `${COLLECTIONS.REQUESTS}/${requestId}`;
+  const nowIso = new Date().toISOString();
+  try {
+    await updateDoc(doc(db, COLLECTIONS.REQUESTS, requestId), {
+      status: 'completed' as RequestStatus,
+      completedAt: nowIso,
+      updatedAt: nowIso,
+    });
+
+    if (itemId) {
+      try {
+        await updateDoc(doc(db, COLLECTIONS.ITEMS, itemId), {
+          status: 'given' as ItemStatus,
+          updatedAt: nowIso,
+        });
+      } catch (e) {
+        console.warn('Mark item given note:', e);
+      }
+    }
+
+    if (notifyUserId && itemTitle) {
+      try {
+        await createNotification({
+          userId: notifyUserId,
+          type: 'request_completed',
+          title: 'تحویل انجام شد',
+          body: `تحویل «${itemTitle}» ثبت شد.`,
+          itemId,
+          requestId,
+        });
+      } catch (e) {
+        console.warn('Notification note:', e);
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteUserAccountData(uid: string, phoneNumber?: string): Promise<void> {
+  const nowIso = new Date().toISOString();
+  try {
+    // 1. Deactivate user's active listings so they are removed from public catalog
+    const itemsSnap = await getDocs(query(collection(db, COLLECTIONS.ITEMS), where('donorId', '==', uid)));
+    const batch = writeBatch(db);
+    itemsSnap.docs.forEach((d) => {
+      batch.update(d.ref, {
+        status: 'inactive',
+        deactivatedAt: nowIso,
+        updatedAt: nowIso,
+      });
+    });
+
+    // 2. Delete user_private doc
+    batch.delete(doc(db, COLLECTIONS.USER_PRIVATE, uid));
+
+    // 3. Soft-anonymize or delete user doc
+    batch.set(
+      doc(db, COLLECTIONS.USERS, uid),
+      cleanFirestoreData({
+        uid,
+        displayName: 'کاربر حذف‌شده',
+        avatarUrl: '',
+        bio: '',
+        email: '',
+        phoneNumber: '',
+        accountPassword: '',
+        isDeleted: true,
+        deletedAt: nowIso,
+        updatedAt: nowIso,
+      }),
+      { merge: true }
+    );
+
+    await batch.commit();
+
+    // 4. Clean phone registry if applicable
+    if (phoneNumber) {
+      const normalized = normalizeIranianPhone(phoneNumber);
+      if (normalized) {
+        try {
+          await deleteDoc(doc(db, COLLECTIONS.PHONE_REGISTRY, normalized));
+        } catch {}
+      }
+    }
+  } catch (error) {
+    console.warn('Delete account data notice:', error);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// SAVED ITEMS (BOOKMARKS)
+// -----------------------------------------------------------------------------
+
+function readLocalSaved(userId: string): SavedItemDoc[] {
+  try {
+    const raw = localStorage.getItem(`maalto_saved_${userId}`);
+    return raw ? (JSON.parse(raw) as SavedItemDoc[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalSaved(userId: string, list: SavedItemDoc[]) {
+  try {
+    localStorage.setItem(`maalto_saved_${userId}`, JSON.stringify(list));
+  } catch {}
+}
+
+export function subscribeSavedItems(
+  userId: string,
+  callback: (items: SavedItemDoc[]) => void
+): () => void {
+  if (!userId) {
+    callback([]);
+    return () => {};
+  }
+
+  // Deliver instant cached list first
+  callback(readLocalSaved(userId));
+
+  if (!auth.currentUser || auth.currentUser.uid !== userId) {
+    return () => {};
+  }
+
+  const path = COLLECTIONS.SAVED_ITEMS;
+  const q = query(collection(db, path), where('userId', '==', userId));
+
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => ({ ...(d.data() as SavedItemDoc), id: d.id }))
+        .sort((a, b) => new Date(b.savedAt).getTime() - new Date(a.savedAt).getTime());
+      writeLocalSaved(userId, list);
+      callback(list);
+    },
+    (error) => {
+      console.warn('Saved items subscription notice:', error);
+    }
+  );
+}
+
+export async function isItemSaved(userId: string, itemId: string): Promise<boolean> {
+  if (!userId || !itemId) return false;
+  const docId = `${userId}_${itemId}`;
+  const local = readLocalSaved(userId);
+  if (local.some((s) => s.itemId === itemId)) return true;
+
+  if (!auth.currentUser || auth.currentUser.uid !== userId) return false;
+
+  try {
+    const snap = await getDoc(doc(db, COLLECTIONS.SAVED_ITEMS, docId));
+    return snap.exists();
+  } catch {
+    return false;
+  }
+}
+
+export async function toggleSavedItem(
+  userId: string,
+  item: {
+    id: string;
+    title: string;
+    imageUrl: string;
+    category: string;
+    categoryLabel?: string;
+    condition?: string;
+    city: string;
+    district: string;
+    status?: ItemStatus;
+    donorName: string;
+  }
+): Promise<boolean> {
+  const docId = `${userId}_${item.id}`;
+  const path = `${COLLECTIONS.SAVED_ITEMS}/${docId}`;
+  const local = readLocalSaved(userId);
+  const existsLocally = local.some((s) => s.itemId === item.id);
+
+  let shouldSave = !existsLocally;
+  if (auth.currentUser && auth.currentUser.uid === userId) {
+    try {
+      const existingSnap = await getDoc(doc(db, COLLECTIONS.SAVED_ITEMS, docId));
+      shouldSave = !existingSnap.exists();
+    } catch {}
+  }
+
+  if (shouldSave) {
+    const newSaved: SavedItemDoc = {
+      id: docId,
+      userId,
+      itemId: item.id,
+      itemTitle: item.title,
+      itemImageUrl: item.imageUrl,
+      itemCategory: item.category,
+      itemCategoryLabel: item.categoryLabel,
+      itemCondition: item.condition,
+      itemCity: item.city,
+      itemDistrict: item.district,
+      itemStatus: item.status || 'available',
+      donorName: item.donorName,
+      savedAt: new Date().toISOString(),
+    };
+    const updatedLocal = [newSaved, ...local.filter((s) => s.itemId !== item.id)];
+    writeLocalSaved(userId, updatedLocal);
+
+    if (auth.currentUser && auth.currentUser.uid === userId) {
+      try {
+        await setDoc(doc(db, COLLECTIONS.SAVED_ITEMS, docId), cleanFirestoreData(newSaved));
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, path);
+      }
+    }
+    return true;
+  } else {
+    const updatedLocal = local.filter((s) => s.itemId !== item.id);
+    writeLocalSaved(userId, updatedLocal);
+
+    if (auth.currentUser && auth.currentUser.uid === userId) {
+      try {
+        await deleteDoc(doc(db, COLLECTIONS.SAVED_ITEMS, docId));
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, path);
+      }
+    }
+    return false;
+  }
+}
+
+// -----------------------------------------------------------------------------
+// RECENTLY VIEWED (DEDUPLICATED BROWSING HISTORY)
+// -----------------------------------------------------------------------------
+
+function readLocalHistory(userId: string): RecentlyViewedDoc[] {
+  try {
+    const raw = localStorage.getItem(`maalto_history_${userId}`);
+    return raw ? (JSON.parse(raw) as RecentlyViewedDoc[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalHistory(userId: string, list: RecentlyViewedDoc[]) {
+  try {
+    localStorage.setItem(`maalto_history_${userId}`, JSON.stringify(list.slice(0, 100)));
+  } catch {}
+}
+
+export async function recordRecentlyViewed(
+  userId: string,
+  item: {
+    id: string;
+    title: string;
+    imageUrl: string;
+    category: string;
+    categoryLabel?: string;
+    city: string;
+    district: string;
+    status?: ItemStatus;
+    donorName: string;
+  }
+): Promise<void> {
+  if (!userId || !item.id) return;
+  const docId = `${userId}_${item.id}`;
+  const nowIso = new Date().toISOString();
+
+  const local = readLocalHistory(userId);
+  const prev = local.find((h) => h.itemId === item.id);
+  const record: RecentlyViewedDoc = {
+    id: docId,
+    userId,
+    itemId: item.id,
+    itemTitle: item.title,
+    itemImageUrl: item.imageUrl,
+    itemCategory: item.category,
+    itemCategoryLabel: item.categoryLabel,
+    itemCity: item.city,
+    itemDistrict: item.district,
+    itemStatus: item.status || 'available',
+    donorName: item.donorName,
+    viewedAt: nowIso,
+    viewCount: (prev?.viewCount || 0) + 1,
+  };
+
+  writeLocalHistory(userId, [record, ...local.filter((h) => h.itemId !== item.id)]);
+
+  if (auth.currentUser && auth.currentUser.uid === userId) {
+    try {
+      await setDoc(doc(db, COLLECTIONS.RECENTLY_VIEWED, docId), cleanFirestoreData(record), { merge: true });
+    } catch (error) {
+      console.warn('Recently viewed sync notice:', error);
+    }
+  }
+}
+
+export function subscribeRecentlyViewed(
+  userId: string,
+  callback: (items: RecentlyViewedDoc[]) => void
+): () => void {
+  if (!userId) {
+    callback([]);
+    return () => {};
+  }
+
+  callback(readLocalHistory(userId));
+
+  if (!auth.currentUser || auth.currentUser.uid !== userId) {
+    return () => {};
+  }
+
+  const q = query(collection(db, COLLECTIONS.RECENTLY_VIEWED), where('userId', '==', userId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => ({ ...(d.data() as RecentlyViewedDoc), id: d.id }))
+        .sort((a, b) => new Date(b.viewedAt).getTime() - new Date(a.viewedAt).getTime());
+      writeLocalHistory(userId, list);
+      callback(list);
+    },
+    (error) => {
+      console.warn('Recently viewed subscription notice:', error);
+    }
+  );
+}
+
+export async function clearRecentlyViewed(userId: string): Promise<void> {
+  if (!userId) return;
+  writeLocalHistory(userId, []);
+
+  if (!auth.currentUser || auth.currentUser.uid !== userId) return;
+
+  const path = COLLECTIONS.RECENTLY_VIEWED;
+  try {
+    const snap = await getDocs(query(collection(db, path), where('userId', '==', userId)));
+    const batch = writeBatch(db);
+    snap.docs.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// USER REPORTS & MODERATION TRACKING
+// -----------------------------------------------------------------------------
+
+export async function createUserReport(params: {
+  reporterId: string;
+  reporterName: string;
+  targetType: 'item' | 'user';
+  targetId: string;
+  targetTitle: string;
+  targetOwnerName?: string;
+  category: ReportCategory;
+  categoryLabel: string;
+  reason: string;
+  details?: string;
+}): Promise<UserReportDoc> {
+  const id = `rep_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const path = `${COLLECTIONS.REPORTS}/${id}`;
+  const nowIso = new Date().toISOString();
+
+  const report: UserReportDoc = {
+    id,
+    reporterId: params.reporterId,
+    reporterName: params.reporterName,
+    targetType: params.targetType,
+    targetId: params.targetId,
+    targetTitle: params.targetTitle,
+    targetOwnerName: params.targetOwnerName,
+    category: params.category,
+    categoryLabel: params.categoryLabel,
+    reason: params.reason.trim(),
+    details: params.details?.trim(),
+    status: 'submitted',
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  try {
+    const localKey = `maalto_reports_${params.reporterId}`;
+    const local: UserReportDoc[] = JSON.parse(localStorage.getItem(localKey) || '[]');
+    localStorage.setItem(localKey, JSON.stringify([report, ...local]));
+  } catch {}
+
+  if (auth.currentUser && auth.currentUser.uid === params.reporterId) {
+    try {
+      await setDoc(doc(db, COLLECTIONS.REPORTS, id), cleanFirestoreData(report));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  }
+
+  return report;
+}
+
+export function subscribeUserReports(
+  userId: string,
+  callback: (reports: UserReportDoc[]) => void
+): () => void {
+  if (!userId) {
+    callback([]);
+    return () => {};
+  }
+
+  try {
+    const local: UserReportDoc[] = JSON.parse(localStorage.getItem(`maalto_reports_${userId}`) || '[]');
+    if (local.length > 0) callback(local);
+  } catch {}
+
+  if (!auth.currentUser || auth.currentUser.uid !== userId) {
+    return () => {};
+  }
+
+  const q = query(collection(db, COLLECTIONS.REPORTS), where('reporterId', '==', userId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => ({ ...(d.data() as UserReportDoc), id: d.id }))
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      try {
+        localStorage.setItem(`maalto_reports_${userId}`, JSON.stringify(list));
+      } catch {}
+      callback(list);
+    },
+    (error) => {
+      console.warn('User reports subscription notice:', error);
+    }
+  );
+}
+
+export function subscribeAllReportsForAdmin(
+  callback: (reports: UserReportDoc[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  return onSnapshot(
+    collection(db, COLLECTIONS.REPORTS),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => ({ ...(d.data() as UserReportDoc), id: d.id }))
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      callback(list);
+    },
+    (err) => {
+      console.warn('Admin reports subscription notice:', err);
+      onError?.(err instanceof Error ? err : new Error(String(err)));
+    }
+  );
+}
+
+export async function updateReportForAdmin(
+  reportId: string,
+  updates: {
+    status: ReportStatus;
+    adminResponse?: string;
+    resolutionSummary?: string;
+    reporterId?: string;
+    targetTitle?: string;
+  }
+): Promise<void> {
+  const path = `${COLLECTIONS.REPORTS}/${reportId}`;
+  const nowIso = new Date().toISOString();
+  try {
+    await updateDoc(
+      doc(db, COLLECTIONS.REPORTS, reportId),
+      cleanFirestoreData({
+        status: updates.status,
+        adminResponse: updates.adminResponse,
+        resolutionSummary: updates.resolutionSummary,
+        reviewedBy: auth.currentUser?.email || 'admin',
+        reviewedAt: nowIso,
+        updatedAt: nowIso,
+      })
+    );
+
+    if (updates.reporterId) {
+      try {
+        await createNotification({
+          userId: updates.reporterId,
+          type: 'report_update',
+          title: 'پاسخ به گزارش شما',
+          body: `گزارش شما درباره «${updates.targetTitle || 'آگهی'}» بررسی و به‌روز شد.`,
+        });
+      } catch {}
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// SUPPORT CENTER TICKETS
+// -----------------------------------------------------------------------------
+
+export async function createSupportTicket(params: {
+  userId: string;
+  userName: string;
+  category: SupportCategory;
+  categoryLabel: string;
+  subject: string;
+  description: string;
+  relatedItemId?: string;
+  relatedItemTitle?: string;
+}): Promise<SupportTicketDoc> {
+  const id = `tkt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const path = `${COLLECTIONS.SUPPORT_TICKETS}/${id}`;
+  const nowIso = new Date().toISOString();
+
+  const initialMsg: SupportMessageDoc = {
+    id: `msg_${Date.now()}`,
+    senderRole: 'user',
+    senderName: params.userName,
+    body: params.description.trim(),
+    createdAt: nowIso,
+  };
+
+  const ticket: SupportTicketDoc = {
+    id,
+    userId: params.userId,
+    userName: params.userName,
+    category: params.category,
+    categoryLabel: params.categoryLabel,
+    subject: params.subject.trim(),
+    description: params.description.trim(),
+    relatedItemId: params.relatedItemId,
+    relatedItemTitle: params.relatedItemTitle,
+    status: 'open',
+    messages: [initialMsg],
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  try {
+    const key = `maalto_tickets_${params.userId}`;
+    const local: SupportTicketDoc[] = JSON.parse(localStorage.getItem(key) || '[]');
+    localStorage.setItem(key, JSON.stringify([ticket, ...local]));
+  } catch {}
+
+  if (auth.currentUser && auth.currentUser.uid === params.userId) {
+    try {
+      await setDoc(doc(db, COLLECTIONS.SUPPORT_TICKETS, id), cleanFirestoreData(ticket));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  }
+
+  return ticket;
+}
+
+export function subscribeUserTickets(
+  userId: string,
+  callback: (tickets: SupportTicketDoc[]) => void
+): () => void {
+  if (!userId) {
+    callback([]);
+    return () => {};
+  }
+
+  try {
+    const local: SupportTicketDoc[] = JSON.parse(localStorage.getItem(`maalto_tickets_${userId}`) || '[]');
+    if (local.length > 0) callback(local);
+  } catch {}
+
+  if (!auth.currentUser || auth.currentUser.uid !== userId) {
+    return () => {};
+  }
+
+  const q = query(collection(db, COLLECTIONS.SUPPORT_TICKETS), where('userId', '==', userId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => ({ ...(d.data() as SupportTicketDoc), id: d.id }))
+        .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+      try {
+        localStorage.setItem(`maalto_tickets_${userId}`, JSON.stringify(list));
+      } catch {}
+      callback(list);
+    },
+    (error) => {
+      console.warn('Support tickets subscription notice:', error);
+    }
+  );
+}
+
+export async function addSupportReply(params: {
+  ticketId: string;
+  currentMessages: SupportMessageDoc[];
+  senderRole: 'user' | 'admin';
+  senderName: string;
+  body: string;
+  newStatus?: SupportTicketStatus;
+  adminResolution?: string;
+  ticketOwnerId?: string;
+  subject?: string;
+}): Promise<void> {
+  const path = `${COLLECTIONS.SUPPORT_TICKETS}/${params.ticketId}`;
+  const nowIso = new Date().toISOString();
+  const nextMsg: SupportMessageDoc = {
+    id: `msg_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
+    senderRole: params.senderRole,
+    senderName: params.senderName,
+    body: params.body.trim(),
+    createdAt: nowIso,
+  };
+
+  const nextMessages = [...params.currentMessages, nextMsg];
+  const nextStatus: SupportTicketStatus =
+    params.newStatus || (params.senderRole === 'admin' ? 'waiting_user' : 'open');
+
+  const updates: Record<string, any> = {
+    messages: nextMessages,
+    status: nextStatus,
+    updatedAt: nowIso,
+  };
+
+  if (params.senderRole === 'admin' && params.adminResolution !== undefined) {
+    updates.adminResolution = params.adminResolution;
+    if (nextStatus === 'resolved' || nextStatus === 'closed') {
+      updates.resolvedAt = nowIso;
+    }
+  }
+
+  try {
+    await updateDoc(doc(db, COLLECTIONS.SUPPORT_TICKETS, params.ticketId), cleanFirestoreData(updates));
+
+    if (params.senderRole === 'admin' && params.ticketOwnerId) {
+      try {
+        await createNotification({
+          userId: params.ticketOwnerId,
+          type: 'support_reply',
+          title: 'پاسخ جدید پشتیبانی',
+          body: `پشتیبانی به پیام «${params.subject || 'درخواست شما'}» پاسخ داد.`,
+        });
+      } catch {}
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export function subscribeAllTicketsForAdmin(
+  callback: (tickets: SupportTicketDoc[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  return onSnapshot(
+    collection(db, COLLECTIONS.SUPPORT_TICKETS),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => ({ ...(d.data() as SupportTicketDoc), id: d.id }))
+        .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+      callback(list);
+    },
+    (err) => {
+      console.warn('Admin tickets subscription notice:', err);
+      onError?.(err instanceof Error ? err : new Error(String(err)));
+    }
+  );
+}
+
+// -----------------------------------------------------------------------------
+// ENVIRONMENTAL LOGS & IMPACT CONFIG
+// -----------------------------------------------------------------------------
+
+export async function getImpactConfig(): Promise<ImpactConfigDoc> {
+  try {
+    const snap = await getDoc(doc(db, COLLECTIONS.IMPACT_CONFIG, 'global'));
+    if (snap.exists()) {
+      return { ...DEFAULT_IMPACT_CONFIG, ...(snap.data() as ImpactConfigDoc), id: 'global' };
+    }
+  } catch (err) {
+    console.warn('Impact config fetch note:', err);
+  }
+  return DEFAULT_IMPACT_CONFIG;
+}
+
+export function subscribeImpactConfig(callback: (config: ImpactConfigDoc) => void): () => void {
+  return onSnapshot(
+    doc(db, COLLECTIONS.IMPACT_CONFIG, 'global'),
+    (snap) => {
+      if (snap.exists()) {
+        callback({ ...DEFAULT_IMPACT_CONFIG, ...(snap.data() as ImpactConfigDoc), id: 'global' });
+      } else {
+        callback(DEFAULT_IMPACT_CONFIG);
+      }
+    },
+    () => {
+      callback(DEFAULT_IMPACT_CONFIG);
+    }
+  );
+}
+
+export async function saveImpactConfig(config: ImpactConfigDoc): Promise<void> {
+  const path = `${COLLECTIONS.IMPACT_CONFIG}/global`;
+  try {
+    await setDoc(
+      doc(db, COLLECTIONS.IMPACT_CONFIG, 'global'),
+      cleanFirestoreData({
+        ...config,
+        id: 'global',
+        updatedBy: auth.currentUser?.email || 'admin',
+        updatedAt: new Date().toISOString(),
+      }),
+      { merge: true }
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function createEnvironmentalLog(params: {
+  userId: string;
+  userName: string;
+  type: EnvironmentalLogType;
+  title: string;
+  description?: string;
+  booksCount: number;
+  actualWeightKg?: number;
+  config?: ImpactConfigDoc;
+  contributionDate?: string;
+}): Promise<EnvironmentalLogDoc> {
+  const id = `env_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const path = `${COLLECTIONS.ENVIRONMENTAL_LOGS}/${id}`;
+  const nowIso = new Date().toISOString();
+  const cfg = params.config || DEFAULT_IMPACT_CONFIG;
+
+  const hasActual = typeof params.actualWeightKg === 'number' && params.actualWeightKg > 0;
+  const estimatedKg =
+    params.type === 'book_donation'
+      ? Number((Math.max(1, params.booksCount) * (cfg.defaultBookWeightKg || 0.45)).toFixed(2))
+      : Number((cfg.defaultPaperBundleWeightKg || 2.0).toFixed(2));
+
+  const logDoc: EnvironmentalLogDoc = {
+    id,
+    userId: params.userId,
+    userName: params.userName,
+    type: params.type,
+    title: params.title.trim(),
+    description: params.description?.trim(),
+    booksCount: params.type === 'book_donation' ? Math.max(1, params.booksCount) : 0,
+    actualWeightKg: hasActual ? Number(params.actualWeightKg!.toFixed(2)) : undefined,
+    estimatedWeightKg: hasActual ? Number(params.actualWeightKg!.toFixed(2)) : estimatedKg,
+    isWeightEstimated: !hasActual,
+    status: 'pending_verification',
+    contributionDate: params.contributionDate || nowIso,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  try {
+    const key = `maalto_env_logs_${params.userId}`;
+    const local: EnvironmentalLogDoc[] = JSON.parse(localStorage.getItem(key) || '[]');
+    localStorage.setItem(key, JSON.stringify([logDoc, ...local]));
+  } catch {}
+
+  if (auth.currentUser && auth.currentUser.uid === params.userId) {
+    try {
+      await setDoc(doc(db, COLLECTIONS.ENVIRONMENTAL_LOGS, id), cleanFirestoreData(logDoc));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  }
+
+  return logDoc;
+}
+
+export function subscribeUserEnvironmentalLogs(
+  userId: string,
+  callback: (logs: EnvironmentalLogDoc[]) => void
+): () => void {
+  if (!userId) {
+    callback([]);
+    return () => {};
+  }
+
+  try {
+    const local: EnvironmentalLogDoc[] = JSON.parse(
+      localStorage.getItem(`maalto_env_logs_${userId}`) || '[]'
+    );
+    if (local.length > 0) callback(local);
+  } catch {}
+
+  if (!auth.currentUser || auth.currentUser.uid !== userId) {
+    return () => {};
+  }
+
+  const q = query(collection(db, COLLECTIONS.ENVIRONMENTAL_LOGS), where('userId', '==', userId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => ({ ...(d.data() as EnvironmentalLogDoc), id: d.id }))
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      try {
+        localStorage.setItem(`maalto_env_logs_${userId}`, JSON.stringify(list));
+      } catch {}
+      callback(list);
+    },
+    (error) => {
+      console.warn('Environmental logs subscription notice:', error);
+    }
+  );
+}
+
+export function subscribeAllEnvironmentalLogsForAdmin(
+  callback: (logs: EnvironmentalLogDoc[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  return onSnapshot(
+    collection(db, COLLECTIONS.ENVIRONMENTAL_LOGS),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => ({ ...(d.data() as EnvironmentalLogDoc), id: d.id }))
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      callback(list);
+    },
+    (err) => {
+      console.warn('Admin environmental logs subscription notice:', err);
+      onError?.(err instanceof Error ? err : new Error(String(err)));
+    }
+  );
+}
+
+export async function verifyEnvironmentalLogForAdmin(
+  logId: string,
+  updates: {
+    status: EnvironmentalLogStatus;
+    actualWeightKg?: number;
+    rejectionReason?: string;
+    userId?: string;
+    title?: string;
+  }
+): Promise<void> {
+  const path = `${COLLECTIONS.ENVIRONMENTAL_LOGS}/${logId}`;
+  const nowIso = new Date().toISOString();
+  const payload: Record<string, any> = {
+    status: updates.status,
+    verifiedBy: auth.currentUser?.email || 'admin',
+    verifiedAt: nowIso,
+    updatedAt: nowIso,
+  };
+  if (typeof updates.actualWeightKg === 'number' && updates.actualWeightKg > 0) {
+    payload.actualWeightKg = Number(updates.actualWeightKg.toFixed(2));
+    payload.isWeightEstimated = false;
+  }
+  if (updates.rejectionReason) {
+    payload.rejectionReason = updates.rejectionReason;
+  }
+
+  try {
+    await updateDoc(doc(db, COLLECTIONS.ENVIRONMENTAL_LOGS, logId), cleanFirestoreData(payload));
+
+    if (updates.userId) {
+      try {
+        await createNotification({
+          userId: updates.userId,
+          type: 'impact_verified',
+          title: updates.status === 'verified' ? 'مشارکت شما تایید شد' : 'مشارکت شما تایید نشد',
+          body:
+            updates.status === 'verified'
+              ? `گزارش «${updates.title || 'بازیافت کاغذ'}» تایید و به آمار شما اضافه شد.`
+              : `گزارش «${updates.title || 'بازیافت کاغذ'}» تایید نشد.`,
+        });
+      } catch {}
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 
 

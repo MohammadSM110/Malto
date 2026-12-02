@@ -42,16 +42,16 @@ class AppErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundary
           className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex flex-col items-center justify-center p-6 text-center font-persian"
         >
           <div className="max-w-sm w-full bg-white rounded-3xl border border-[#E2E8F0] p-6 shadow-sm flex flex-col items-center gap-4">
-            <h1 className="text-lg font-bold text-[#0F172A]">خطا در بارگذاری برنامه</h1>
+            <h1 className="text-lg font-bold text-[#0F172A]">مشکلی در باز شدن برنامه پیش آمد</h1>
             <p className="text-xs text-[#64748B] leading-relaxed">
-              متأسفانه در بارگذاری صفحه مشکلی رخ داد. لطفاً صفحه را مجدداً بارگذاری کنید.
+              لطفاً صفحه را دوباره بارگذاری کنید.
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
               className="w-full py-2.5 px-4 rounded-xl bg-[#2563EB] text-white text-xs font-bold cursor-pointer"
             >
-              تلاش مجدد
+              تلاش دوباره
             </button>
           </div>
         </div>

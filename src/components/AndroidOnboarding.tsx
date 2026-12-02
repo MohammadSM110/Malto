@@ -32,9 +32,9 @@ const ONBOARDING_SLIDES: OnboardingSlide[] = [
   {
     id: 'giving',
     stepLabel: '۰۱ · بخشش آسان',
-    title: 'آنچه بلااستفاده است، هدیه بدهید',
+    title: 'وسایلی که لازم ندارید را هدیه بدهید',
     description:
-      'وسایل سالمی که دیگر به آن نیاز ندارید را در چند لحظه ثبت کنید تا رایگان به دست نیازمند واقعی برسد.',
+      'وسایل سالمی که دیگر استفاده نمی‌کنید را در چند لحظه ثبت کنید تا رایگان به دست کسی که نیاز دارد برسد.',
     image: givingIllustration,
     imageAlt: 'بسته‌بندی و اهدای رایگان کتاب و وسایل سالم در مالتو',
     FallbackIcon: Gift,
@@ -42,21 +42,21 @@ const ONBOARDING_SLIDES: OnboardingSlide[] = [
   },
   {
     id: 'discovering',
-    stepLabel: '۰۲ · کشف در محله',
-    title: 'کالاهای رایگان اطراف را پیدا کنید',
+    stepLabel: '۰۲ · کاوش در محله',
+    title: 'هدایای رایگان اطراف را پیدا کنید',
     description:
-      'هدایای ثبت‌شده در محله خودتان را بر اساس دسته‌بندی ببینید و بدون هیچ قیمت و معامله‌ای درخواست بدهید.',
+      'هدایای محله خودتان را بر اساس دسته‌بندی ببینید و بدون هیچ قیمت و معامله‌ای درخواست بفرستید.',
     image: discoveringIllustration,
-    imageAlt: 'جستجو و کشف کالاهای رایگان در محله با اپلیکیشن مالتو',
+    imageAlt: 'جستجو و پیدا کردن وسایل رایگان در محله با مالتو',
     FallbackIcon: Compass,
     accentBg: 'from-[#F0F9FF] to-[#E0F2FE]',
   },
   {
     id: 'community',
     stepLabel: '۰۳ · دیوار مهربانی',
-    title: 'همدلی و اعتماد میان همسایگان',
+    title: 'همدلی و اعتماد بین همسایه‌ها',
     description:
-      'در شبکه‌ای امن و محله‌محور با همسایه‌های خود هماهنگ شوید و فرهنگ بخشش بدون چشم‌داشت را زنده کنید.',
+      'در محله خودتان با همسایه‌ها هماهنگ شوید و فرهنگ بخشش بی‌چشم‌داشت را زنده نگه دارید.',
     image: communityIllustration,
     imageAlt: 'همسایگان در حال اهدای کالا در دیوار مهربانی محله',
     FallbackIcon: HeartHandshake,
@@ -167,15 +167,15 @@ export const AndroidOnboarding: React.FC<AndroidOnboardingProps> = ({ onComplete
                 {authHeaderMode === 'forgot-password'
                   ? 'بازیابی رمز عبور'
                   : authHeaderMode === 'register'
-                  ? 'عضویت در خانواده مالتو'
-                  : 'خوش آمدید؛ وارد حساب شوید'}
+                  ? 'ساخت حساب در مالتو'
+                  : 'خوش آمدید'}
               </h1>
               <p className="text-xs text-[#64748B] mt-1 leading-relaxed">
                 {authHeaderMode === 'forgot-password'
-                  ? 'برای بازیابی دسترسی به حساب کاربری مراحل زیر را دنبال کنید.'
+                  ? 'برای دسترسی دوباره به حسابتان مراحل زیر را انجام دهید.'
                   : authHeaderMode === 'register'
-                  ? 'حساب رایگان بسازید تا کالا اهدا کنید یا از همسایگان دریافت نمایید.'
-                  : 'با گوگل یا شماره موبایل خود وارد شوید یا به عنوان مهمان به برنامه بروید.'}
+                  ? 'یک حساب رایگان بسازید تا هدیه ثبت کنید یا از همسایه‌ها دریافت کنید.'
+                  : 'با گوگل یا شماره موبایل وارد شوید یا به عنوان مهمان ادامه دهید.'}
               </p>
             </div>
 
@@ -183,7 +183,7 @@ export const AndroidOnboarding: React.FC<AndroidOnboardingProps> = ({ onComplete
               <AuthPanelContent
                 onDismiss={onComplete}
                 onAuthenticated={onComplete}
-                dismissLabel="ادامه بدون ورود و مشاهده هدایا (کاربر مهمان)"
+                dismissLabel="ادامه به عنوان مهمان"
                 showProtectedPrompt={false}
                 onModeChange={setAuthHeaderMode}
               />

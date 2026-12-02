@@ -2,6 +2,7 @@ import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut as fbSignOut, onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import {
   getFirestore,
+  initializeFirestore,
   doc,
   getDocFromServer,
   Firestore,
@@ -12,11 +13,30 @@ import firebaseConfig from '../../firebase-applet-config.json';
 // Initialize Firebase App instance singleton
 export const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 
-// CRITICAL: Ensure firestoreDatabaseId is passed as instructed by Firebase skill
-export const db: Firestore =
+// CRITICAL: Ensure firestoreDatabaseId is passed as instructed by Firebase skill.
+// Force long-polling transport to avoid 10s WebChannel stalls in sandboxed iframes/proxies.
+const firestoreDatabaseId =
   firebaseConfig.firestoreDatabaseId && firebaseConfig.firestoreDatabaseId !== '(default)'
-    ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
-    : getFirestore(app);
+    ? firebaseConfig.firestoreDatabaseId
+    : undefined;
+
+function initDb(): Firestore {
+  try {
+    return initializeFirestore(
+      app,
+      {
+        experimentalForceLongPolling: true,
+        experimentalLongPollingOptions: { timeoutSeconds: 15 },
+        ignoreUndefinedProperties: true,
+      },
+      firestoreDatabaseId
+    );
+  } catch {
+    return firestoreDatabaseId ? getFirestore(app, firestoreDatabaseId) : getFirestore(app);
+  }
+}
+
+export const db: Firestore = initDb();
 
 export const auth = getAuth(app);
 export const storage = getStorage(app);

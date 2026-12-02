@@ -37,7 +37,7 @@ export const DonationDetailModal: React.FC<DonationDetailModalProps> = ({
           }}
           startIcon={<MessageCircle size={16} />}
         >
-          درخواست دریافت این کالا
+          درخواست دریافت
         </Button>
       }
     >
@@ -64,7 +64,7 @@ export const DonationDetailModal: React.FC<DonationDetailModalProps> = ({
               <MapPin size={13} className="text-[#2563EB]" />
               {item.location || APP_CONFIG.defaultLocation}
             </span>
-            <span>ثبت شده: {item.timeAgo}</span>
+            <span>ثبت: {item.timeAgo}</span>
           </div>
           <h2 className="text-lg font-bold text-[#0F172A] leading-snug">
             {item.title}
@@ -94,11 +94,11 @@ export const DonationDetailModal: React.FC<DonationDetailModalProps> = ({
               <span className="text-xs font-bold text-[#0F172A] block">
                 {item.donorName || 'اهداکننده مالتو'}
               </span>
-              <span className="text-[11px] text-[#64748B]">کاربر باسابقه در مالتو</span>
+              <span className="text-[11px] text-[#64748B]">عضو باسابقه مالتو</span>
             </div>
           </div>
           <span className="text-xs text-[#16A34A] font-medium bg-[#DCFCE7] px-2 py-0.5 rounded-md">
-            کاربر تأییدشده
+            کاربر تاییدشده
           </span>
         </div>
       </div>

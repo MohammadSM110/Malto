@@ -1,6 +1,6 @@
 {
   "name": "مالتو",
-  "description": "سیستم جابه جایی رایگان کالا",
+  "description": "اهدای رایگان وسایل در محله و شهر",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

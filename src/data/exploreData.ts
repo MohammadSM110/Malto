@@ -20,6 +20,7 @@ export interface ExploreItem {
   createdAt: string;
   imageUrl: string;
   images?: string[];
+  donorId?: string;
   donorName: string;
   donorBadge?: string;
   donorJoined?: string;
@@ -33,6 +34,14 @@ export interface ExploreItem {
   deliveryLabel: string;
   viewsCount: number;
   requestsCount: number;
+  status?: 'available' | 'pending' | 'reserved' | 'given' | 'inactive' | 'expired' | 'rejected';
+  bookCount?: number;
+  estimatedWeightKg?: number;
+  isPaperRecycling?: boolean;
+  rejectionReason?: string;
+  expiresAt?: string;
+  deactivatedAt?: string;
+  updatedAt?: string;
 }
 
 export const EXPLORE_CATEGORIES = [

@@ -75,7 +75,7 @@ export interface AuthPanelContentProps {
 export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
   onDismiss,
   onAuthenticated,
-  dismissLabel = 'انصراف و ادامه مرور آزادانه اقلام (کاربر مهمان)',
+  dismissLabel = 'ادامه به عنوان مهمان',
   showProtectedPrompt = true,
   onModeChange,
 }) => {
@@ -203,17 +203,17 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
     } catch (err: any) {
       const code = err?.code;
       if (code === 'auth/popup-closed-by-user') {
-        setAuthError('پنجره ورود گوگل بسته شد. در صورت تمایل دوباره تلاش کنید.');
+        setAuthError('پنجره ورود گوگل بسته شد. اگر مایل هستید دوباره امتحان کنید.');
       } else if (code === 'auth/popup-blocked') {
-        setAuthError('پنجره ورود گوگل توسط مرورگر مسدود شد. لطفاً اجازه باز شدن پنجره را بدهید.');
+        setAuthError('مرورگر پنجره ورود گوگل را مسدود کرد. اجازه باز شدن پنجره را بدهید.');
       } else if (code === 'auth/network-request-failed') {
-        setAuthError('خطا در اتصال اینترنت. لطفاً اتصال خود را بررسی کرده و دوباره تلاش کنید.');
+        setAuthError('اتصال اینترنت برقرار نیست. لطفاً اینترنت را بررسی کنید و دوباره امتحان کنید.');
       } else if (code === 'auth/unauthorized-domain') {
-        setAuthError('دامنه فعلی برای ورود گوگل در تنظیمات احراز هویت مجاز نشده است.');
+        setAuthError('این دامنه برای ورود با گوگل مجاز نیست.');
       } else if (code === 'auth/account-exists-with-different-credential') {
-        setAuthError('حسابی با این ایمیل از طریق روش دیگری ثبت شده است.');
+        setAuthError('حسابی با این ایمیل از روش دیگری ساخته شده است.');
       } else {
-        setAuthError(err?.message || 'خطا در اتصال به حساب گوگل. لطفاً دوباره امتحان کنید.');
+        setAuthError(err?.message || 'اتصال به حساب گوگل انجام نشد. دوباره امتحان کنید.');
       }
     } finally {
       setIsGoogleLoading(false);
@@ -233,13 +233,13 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
     const normalizedPhone = isEmail ? '' : normalizeIranianPhone(trimmedInput);
 
     if (!trimmedInput) {
-      errors.phone = 'شماره موبایل یا ایمیل الزامی است.';
+      errors.phone = 'شماره موبایل یا ایمیل را وارد کنید.';
     } else if (!isEmail && !isValidIranianMobile(normalizedPhone)) {
-      errors.phone = 'لطفاً یک شماره موبایل معتبر ۱۱ رقمی (مانند ۰۹۱۲۳۴۵۶۷۸۹) یا ایمیل وارد کنید.';
+      errors.phone = 'شماره موبایل معتبر (مثل ۰۹۱۲۳۴۵۶۷۸۹) یا ایمیل وارد کنید.';
     }
 
     if (!loginPassword) {
-      errors.password = 'رمز عبور الزامی است.';
+      errors.password = 'رمز عبور را وارد کنید.';
     }
 
     if (Object.keys(errors).length > 0) {
@@ -253,7 +253,7 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
       await loginWithPhone(trimmedInput, loginPassword);
       onAuthenticated?.();
     } catch (err: any) {
-      setAuthError(err?.message || 'خطا در ورود به حساب کاربری. لطفاً دوباره امتحان کنید.');
+      setAuthError(err?.message || 'ورود انجام نشد. دوباره امتحان کنید.');
     }
   };
 
@@ -277,35 +277,35 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
 
     // 1. Full name validation
     if (!regName.trim()) {
-      errors.name = 'نام و نام خانوادگی الزامی است.';
+      errors.name = 'نام و نام خانوادگی را وارد کنید.';
     } else if (regName.trim().length < 3) {
-      errors.name = 'نام و نام خانوادگی باید حداقل ۳ حرف باشد.';
+      errors.name = 'نام باید حداقل ۳ حرف باشد.';
     }
 
     // 2. Phone number validation (REQUIRED)
     if (!regPhone.trim()) {
-      errors.phone = 'شماره موبایل الزامی است.';
+      errors.phone = 'شماره موبایل را وارد کنید.';
     } else if (!isValidIranianMobile(normalizedPhone)) {
-      errors.phone = 'شماره موبایل معتبر نیست. لطفاً یک شماره ۱۱ رقمی با ۰۹ (مانند ۰۹۱۲۳۴۵۶۷۸۹) وارد فرمایید.';
+      errors.phone = 'شماره موبایل معتبر نیست (مثلاً ۰۹۱۲۳۴۵۶۷۸۹).';
     }
 
     // 3. District validation (REQUIRED)
     if (!finalDistrict) {
-      errors.district = 'انتخاب یا ثبت محله سکونت الزامی است.';
+      errors.district = 'محله خود را انتخاب کنید.';
     }
 
     // 4. Password validation (REQUIRED)
     if (!regPassword) {
-      errors.password = 'رمز عبور الزامی است.';
+      errors.password = 'رمز عبور را وارد کنید.';
     } else if (regPassword.length < 6) {
       errors.password = 'رمز عبور باید حداقل ۶ کاراکتر باشد.';
     }
 
     // 5. Confirm password validation (REQUIRED & MATCH)
     if (!regConfirmPassword) {
-      errors.confirmPassword = 'تکرار رمز عبور الزامی است.';
+      errors.confirmPassword = 'تکرار رمز عبور را وارد کنید.';
     } else if (regPassword !== regConfirmPassword) {
-      errors.confirmPassword = 'تکرار رمز عبور با رمز عبور وارد شده مطابقت ندارد.';
+      errors.confirmPassword = 'تکرار رمز عبور یکسان نیست.';
     }
 
     if (Object.keys(errors).length > 0) {
@@ -327,7 +327,7 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
       });
       onAuthenticated?.();
     } catch (err: any) {
-      setAuthError(err?.message || 'مشکلی در ثبت‌نام پیش آمد. لطفاً دوباره بررسی کنید.');
+      setAuthError(err?.message || 'ثبت‌نام انجام نشد. اطلاعات را بررسی کنید و دوباره امتحان کنید.');
     }
   };
 
@@ -340,7 +340,7 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
     setResetSuccess(null);
 
     if (!resetEmail.trim() || !resetEmail.includes('@')) {
-      setResetError('لطفاً یک آدرس ایمیل معتبر وارد فرمایید.');
+      setResetError('ایمیل معتبر وارد کنید.');
       return;
     }
 
@@ -348,10 +348,10 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
     try {
       await sendPasswordReset(resetEmail.trim());
       setResetSuccess(
-        'پیوند بازیابی رمز عبور با موفقیت به ایمیل شما ارسال شد. لطفاً صندوق ورودی و پوشه هرزنامه (Spam) را بررسی فرمایید.'
+        'لینک بازیابی رمز به ایمیلتان ارسال شد. ایمیل (و پوشه اسپم) را چک کنید.'
       );
     } catch (err: any) {
-      setResetError(err?.message || 'ارسال ایمیل بازیابی با خطا مواجه شد. لطفاً دوباره بررسی فرمایید.');
+      setResetError(err?.message || 'ایمیل بازیابی ارسال نشد. دوباره امتحان کنید.');
     } finally {
       setIsSendingReset(false);
     }
@@ -366,7 +366,7 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
       : missingDistrictVal.trim();
 
     if (!finalDistrict || finalDistrict.length < 2) {
-      setCompletionError('لطفاً نام محله سکونت خود را انتخاب یا وارد فرمایید (حداقل ۲ حرف).');
+      setCompletionError('نام محله را انتخاب یا وارد کنید (حداقل ۲ حرف).');
       return;
     }
 
@@ -382,7 +382,7 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
       onAuthenticated?.();
     } catch (err) {
       console.error('Failed to update district:', err);
-      setCompletionError('ذخیره شهر و محله با خطا مواجه شد. لطفاً دوباره امتحان کنید.');
+      setCompletionError('ذخیره شهر و محله انجام نشد. دوباره امتحان کنید.');
     } finally {
       setIsSavingDistrict(false);
     }
@@ -390,8 +390,8 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
 
   const promptConfig = authPrompt || {
     isOpen: false,
-    title: 'حساب کاربری مالتو',
-    description: 'پلتفرم ۱۰۰٪ رایگان اهدای کالا بدون قیمت و خرید/فروش',
+    title: 'حساب کاربری',
+    description: 'اهدای ۱۰۰٪ رایگان بدون قیمت و معامله',
     actionType: 'general',
   };
 
@@ -407,17 +407,17 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
             <div className="leading-relaxed">
               {promptConfig.actionType === 'create_giveaway' && (
                 <span>
-                  <strong>اقدام نیازمند حساب:</strong> برای ثبت کالای اهدایی و مشخص بودن محله تحویل برای همسایگان، لطفاً وارد حساب خود شوید.
+                  برای ثبت آگهی و نمایش محله به همسایه‌ها، وارد حسابتان شوید.
                 </span>
               )}
               {promptConfig.actionType === 'request_item' && (
                 <span>
-                  <strong>اقدام نیازمند حساب:</strong> برای ارسال درخواست دریافت و هماهنگی با اهداکننده، ثبت مشخصات و شماره تماس الزامی است.
+                  برای ارسال درخواست و هماهنگی با اهداکننده، وارد حسابتان شوید.
                 </span>
               )}
               {promptConfig.actionType === 'manage_content' && (
                 <span>
-                  <strong>اقدام نیازمند حساب:</strong> برای مشاهده پیام‌ها، اعلان‌ها و پیگیری هدایا، لطفاً وارد حساب شوید.
+                  برای دیدن پیام‌ها، اعلان‌ها و پیگیری هدایا، وارد حسابتان شوید.
                 </span>
               )}
             </div>
@@ -493,10 +493,10 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
                   <MapPin size={17} className="text-[#2563EB] shrink-0 mt-0.5" />
                   <div className="leading-relaxed">
                     <strong className="block text-[#0F172A] mb-0.5">
-                      مرحله پایانی: انتخاب شهر و محله شما
+                      انتخاب شهر و محله
                     </strong>
                     <span>
-                      حساب گوگل شما با موفقیت متصل شد! برای نمایش هدایای رایگان اطراف و هماهنگی با همسایگان، شهر و محله خود را انتخاب کنید:
+                      حساب گوگل متصل شد! برای دیدن هدایای اطراف و هماهنگی با همسایه‌ها، شهر و محله خود را انتخاب کنید:
                     </span>
                   </div>
                 </div>
@@ -597,14 +597,14 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
                   onClick={handleSaveMissingDistrict}
                   className="w-full font-bold shadow-md shadow-[#2563EB]/20 cursor-pointer"
                 >
-                  {isSavingDistrict ? 'در حال ذخیره...' : 'ذخیره شهر و محله و ورود به مالتو'}
+                  {isSavingDistrict ? 'در حال ذخیره...' : 'ذخیره و ادامه'}
                 </Button>
               </div>
             ) : (
               <div className="p-3.5 rounded-2xl bg-[#F0FDF4] border border-[#BBF7D0] text-xs text-[#166534] flex items-start gap-2">
                 <CheckCircle2 size={16} className="shrink-0 mt-0.5" />
                 <div>
-                  <strong>شما عضو فعال مالتو هستید.</strong> اکنون می‌توانید بدون محدودیت کالا ثبت کنید، درخواست دریافت ارسال کنید و با هم‌محله‌ای‌ها هماهنگ شوید.
+                  <strong>حساب شما فعال است.</strong> اکنون می‌توانید آگهی ثبت کنید، درخواست بفرستید و با همسایه‌ها هماهنگ شوید.
                 </div>
               </div>
             )}
@@ -616,7 +616,7 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
                 onClick={handleDismiss}
                 className="flex-1"
               >
-                {needsDistrictCompletion ? 'بعداً انتخاب می‌کنم' : 'بازگشت به برنامه'}
+                {needsDistrictCompletion ? 'بعداً' : 'بازگشت'}
               </Button>
               <Button
                 variant="danger"
@@ -647,7 +647,7 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
                   }`}
                 >
                   <LogIn size={15} />
-                  <span>ورود به حساب</span>
+                  <span>ورود</span>
                 </button>
                 <button
                   type="button"
@@ -659,7 +659,7 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
                   }`}
                 >
                   <UserPlus size={15} />
-                  <span>ثبت‌نام کاربر جدید</span>
+                  <span>ثبت‌نام</span>
                 </button>
               </div>
             )}
@@ -778,19 +778,19 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
                     startIcon={<LogIn size={16} />}
                     className="w-full font-bold shadow-md shadow-[#2563EB]/20 cursor-pointer"
                   >
-                    {loading ? 'در حال ورود...' : 'ورود به حساب کاربری'}
+                    {loading ? 'در حال ورود...' : 'ورود به حساب'}
                   </Button>
                 </form>
 
                 {/* Bottom Switcher to Sign Up */}
                 <div className="text-center pt-2 border-t border-[#F1F5F9] text-xs text-[#64748B]">
-                  <span>هنوز در مالتو عضو نشده‌اید؟ </span>
+                  <span>هنوز حساب ندارید؟ </span>
                   <button
                     type="button"
                     onClick={() => switchMode('register')}
                     className="text-[#2563EB] font-bold hover:underline cursor-pointer"
                   >
-                    ثبت‌نام کاربر جدید
+                    ثبت‌نام کنید
                   </button>
                 </div>
               </div>
@@ -850,7 +850,7 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
                   <div>
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-xs font-semibold text-[#0F172A]">
-                        شماره موبایل <span className="text-red-500 font-bold">* (الزامی)</span>
+                        شماره موبایل <span className="text-red-500 font-bold">*</span>
                       </label>
                     </div>
                     <div className="relative">
@@ -871,7 +871,7 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
                       />
                     </div>
                     <p className="text-[11px] text-[#64748B] mt-1">
-                      جهت ورود به حساب و هماهنگی دریافت کالا (بدون پیامک تأیید)
+                      برای ورود و هماهنگی تحویل (بدون پیامک تایید)
                     </p>
                   </div>
 
@@ -880,7 +880,7 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
                     {/* City Selection */}
                     <div>
                       <label className="text-xs font-semibold text-[#0F172A] block mb-1">
-                        انتخاب شهر: <span className="text-red-500">*</span>
+                        شهر <span className="text-red-500">*</span>
                       </label>
                       <div className="relative">
                         <select
@@ -905,8 +905,8 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
                     <div>
                       <div className="flex items-center justify-between mb-1">
                         <label className="text-xs font-semibold text-[#0F172A] flex items-center gap-1">
-                          <span>انتخاب محله:</span>
-                          <span className="text-red-500 font-bold">* (الزامی)</span>
+                          <span>محله</span>
+                          <span className="text-red-500 font-bold">*</span>
                         </label>
                         <button
                           type="button"
@@ -925,7 +925,7 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
                             if (regErrors.district)
                               setRegErrors((prev) => ({ ...prev, district: undefined }));
                           }}
-                          placeholder="نام محله خود را بنویسید..."
+                          placeholder="نام محله را بنویسید..."
                           error={regErrors.district}
                           className="h-10 text-xs"
                         />
@@ -967,7 +967,7 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
                   <div className="p-2.5 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-[11px] text-[#1E40AF] flex items-start gap-1.5">
                     <MapPin size={14} className="text-[#2563EB] shrink-0 mt-0.5" />
                     <span>
-                      <strong>چرا انتخاب محله الزامی است؟</strong> مالتو یک پلتفرم محله‌محور برای اهدای ۱۰۰٪ رایگان کالا است تا انتقال کالا بین همسایگان نزدیک با کمترین مسافت انجام شود.
+                      <strong>چرا محله لازم است؟</strong> مالتو بر پایه همسایگی کار می‌کند تا هدایا راحت‌تر و نزدیک‌تر دست‌به‌دست شوند.
                     </span>
                   </div>
 
@@ -1036,7 +1036,7 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
                   {/* Optional Backup Email */}
                   <div>
                     <label className="text-xs font-medium text-[#475569] block mb-1">
-                      ایمیل پشتیبان (اختیاری - جهت بازیابی رمز عبور):
+                      ایمیل پشتیبان (اختیاری - برای بازیابی رمز)
                     </label>
                     <Input
                       type="email"
@@ -1051,12 +1051,12 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
                   {/* Optional Bio */}
                   <div>
                     <label className="text-xs font-medium text-[#475569] block mb-1">
-                      معرفی کوتاه یا انگیزه اهدا (اختیاری):
+                      معرفی کوتاه (اختیاری)
                     </label>
                     <Input
                       value={regBio}
                       onChange={(e) => setRegBio(e.target.value)}
-                      placeholder="مثلاً: علاقه‌مند به بازیافت و اهدای کتاب و وسایل سالم"
+                      placeholder="مثلاً: علاقه‌مند به اهدای کتاب و وسایل سالم"
                       className="h-10 text-xs"
                     />
                   </div>
@@ -1071,18 +1071,18 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
                     startIcon={<UserPlus size={16} />}
                     className="w-full font-bold shadow-md shadow-[#2563EB]/20 cursor-pointer"
                   >
-                    {loading ? 'در حال ثبت‌نام...' : 'تکمیل ثبت‌نام و عضویت در مالتو'}
+                    {loading ? 'در حال ثبت‌نام...' : 'ثبت‌نام'}
                   </Button>
 
                   {/* Bottom Switcher to Login */}
                   <div className="text-center pt-2 border-t border-[#F1F5F9] text-xs text-[#64748B]">
-                    <span>قبلاً در مالتو حساب داشته‌اید؟ </span>
+                    <span>قبلاً حساب ساخته‌اید؟ </span>
                     <button
                       type="button"
                       onClick={() => switchMode('login')}
                       className="text-[#2563EB] font-bold hover:underline cursor-pointer"
                     >
-                      ورود به حساب
+                      وارد شوید
                     </button>
                   </div>
                 </form>
@@ -1102,7 +1102,7 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
                     className="flex items-center gap-1.5 text-xs text-[#2563EB] hover:underline font-semibold cursor-pointer"
                   >
                     <ArrowRight size={15} />
-                    <span>بازگشت به صفحه ورود</span>
+                    <span>بازگشت به ورود</span>
                   </button>
                 </div>
 
@@ -1110,7 +1110,7 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
                 <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2 leading-relaxed">
                   <HelpCircle size={17} className="text-amber-600 shrink-0 mt-0.5" />
                   <div>
-                    <strong>راهنمای بازیابی دسترسی:</strong> به دلیل عدم فعال‌سازی سامانه پیامکی در حال حاضر، کد بازیابی به صورت پیامک ارسال نمی‌شود. می‌توانید از روش‌های زیر برای ورود مجدد یا بازنشانی رمز استفاده فرمایید:
+                    <strong>راهنمای بازیابی رمز:</strong> در حال حاضر کد بازیابی از طریق پیامک ارسال نمی‌شود. می‌توانید از طریق ایمیل رمزتان را تغییر دهید:
                   </div>
                 </div>
 
@@ -1121,10 +1121,10 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
                 >
                   <div className="flex items-center gap-1.5 text-xs font-bold text-[#0F172A]">
                     <Mail size={16} className="text-[#2563EB]" />
-                    <span>روش اول: ارسال پیوند بازنشانی رمز به ایمیل</span>
+                    <span>بازیابی رمز با ایمیل</span>
                   </div>
                   <p className="text-[11px] text-[#64748B] leading-relaxed">
-                    در صورتی که در هنگام ثبت‌نام، ایمیل پشتیبان وارد کرده‌اید یا ایمیل گوگل متصل دارید، آدرس ایمیل خود را وارد نمایید:
+                    اگر هنگام ثبت‌نام ایمیل وارد کرده‌اید یا با گوگل وارد شده‌اید، ایمیلتان را بنویسید:
                   </p>
 
                   <div className="relative">
@@ -1167,17 +1167,17 @@ export const AuthPanelContent: React.FC<AuthPanelContentProps> = ({
                     disabled={isSendingReset}
                     className="w-full mt-1 cursor-pointer"
                   >
-                    {isSendingReset ? 'در حال ارسال پیوند...' : 'ارسال لینک تغییر رمز به ایمیل'}
+                    {isSendingReset ? 'در حال ارسال...' : 'ارسال لینک تغییر رمز'}
                   </Button>
                 </form>
 
                 {/* Option 2: Support Contact */}
                 <div className="p-3 rounded-2xl bg-blue-50/60 border border-blue-100 text-[11px] text-[#1E40AF] leading-relaxed">
-                  <strong>نیاز به پشتیبانی اختصاصی دارید؟</strong> در صورت بروز هرگونه مشکل یا عدم دسترسی به حساب، با پشتیبانی جامعه مالتو از طریق ایمیل{' '}
+                  <strong>هنوز مشکل دارید؟</strong> به ایمیل پشتیبانی{' '}
                   <span className="font-mono font-bold" dir="ltr">
                     support@maalto.ir
                   </span>{' '}
-                  در ارتباط باشید تا در اسرع وقت راهنمایی شوید.
+                  پیام بدهید تا کمکتان کنیم.
                 </div>
               </div>
             )}
@@ -1204,8 +1204,8 @@ export const AuthModal: React.FC = () => {
 
   const promptConfig = authPrompt || {
     isOpen: false,
-    title: 'حساب کاربری مالتو',
-    description: 'پلتفرم ۱۰۰٪ رایگان اهدای کالا بدون قیمت و خرید/فروش',
+    title: 'حساب کاربری',
+    description: 'اهدای ۱۰۰٪ رایگان بدون قیمت و معامله',
     actionType: 'general',
   };
 
@@ -1224,15 +1224,15 @@ export const AuthModal: React.FC = () => {
               {headerMode === 'forgot-password'
                 ? 'بازیابی رمز عبور'
                 : headerMode === 'register'
-                ? 'ثبت‌نام کاربر جدید در مالتو'
-                : promptConfig.title || 'ورود به حساب کاربری مالتو'}
+                ? 'ساخت حساب در مالتو'
+                : promptConfig.title || 'ورود به مالتو'}
             </h2>
             <p className="text-[11px] text-[#64748B]">
               {headerMode === 'forgot-password'
-                ? 'راهنمای دسترسی به حساب کاربری'
+                ? 'راهنمای دسترسی به حساب'
                 : headerMode === 'register'
-                ? 'اهدای رایگان و بدون قیمت برای هم‌محله‌ای‌ها'
-                : promptConfig.description || 'شبکه اهدای ۱۰۰٪ رایگان کالا بین همسایگان'}
+                ? 'اهدای رایگان برای همسایه‌ها'
+                : promptConfig.description || 'اهدای ۱۰۰٪ رایگان بین همسایه‌ها'}
             </p>
           </div>
         </div>

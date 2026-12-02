@@ -75,16 +75,16 @@ export const DonationSuccessPage: React.FC<DonationSuccessPageProps> = ({
         {/* 100% Free Badge */}
         <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#EFF6FF] text-[#2563EB] text-xs font-bold mb-3 border border-[#BFDBFE]">
           <Sparkles size={14} className="text-[#2563EB]" />
-          <span>اهدای ۱۰۰٪ رایگان در شبکه مالتو ثبت شد</span>
+          <span>اهدای ۱۰۰٪ رایگان در مالتو ثبت شد</span>
         </div>
 
         {/* Main Headline */}
         <h1 className="text-xl sm:text-2xl md:text-3xl font-black text-[#0F172A] mb-2 tracking-tight">
-          کالای شما با موفقیت ثبت و منتشر شد!
+          آگهی شما ثبت شد!
         </h1>
 
         <p className="text-xs sm:text-sm text-[#64748B] max-w-md leading-relaxed mb-6">
-          از سخاوت و همراهی شما در چرخه بخشش کالا سپاسگزاریم. این هدیه هم‌اکنون در فید کاوش مالتو قرار گرفته و در بخش «کالاهای اهدایی من» در پروفایل شما ثبت گردید.
+          ممنون از شما! آگهی شما در کاوش منتشر شد و در بخش «آگهی‌های من» در پروفایل هم قابل مشاهده است.
         </p>
 
         {/* Detailed Item Confirmation Card */}
@@ -168,7 +168,7 @@ export const DonationSuccessPage: React.FC<DonationSuccessPageProps> = ({
           <div className="leading-relaxed">
             <span className="font-bold">مرحله بعدی چیست؟ </span>
             <span>
-              متقاضیان می‌توانند با ارسال درخواست در مالتو هدیه شما را تقاضا کنند. شما در بخش اعلان‌ها و پروفایل می‌توانید پیام‌ها را مشاهده و هدیه‌گیرنده را انتخاب فرمایید.
+              متقاضیان می‌توانند درخواست بفرستند. از بخش پیام‌ها و پروفایل، درخواست‌ها را ببینید و با فرد مناسب هماهنگ کنید.
             </span>
           </div>
         </div>
@@ -181,7 +181,7 @@ export const DonationSuccessPage: React.FC<DonationSuccessPageProps> = ({
             onClick={onGoToProfile}
             startIcon={<User size={18} />}
           >
-            مشاهده در پروفایل من (کالاهای اهدایی)
+            آگهی‌های من در پروفایل
           </Button>
 
           <Button
@@ -190,7 +190,7 @@ export const DonationSuccessPage: React.FC<DonationSuccessPageProps> = ({
             onClick={() => onViewItemDetail(item)}
             startIcon={<Eye size={18} />}
           >
-            مشاهده صفحه جزئیات آگهی
+            جزئیات آگهی
           </Button>
         </div>
 
@@ -201,7 +201,7 @@ export const DonationSuccessPage: React.FC<DonationSuccessPageProps> = ({
             className="text-[#2563EB] hover:underline font-medium inline-flex items-center gap-1.5 cursor-pointer py-1"
           >
             <Plus size={15} />
-            <span>ثبت یک هدیه دیگر</span>
+            <span>ثبت هدیه دیگر</span>
           </button>
 
           <span className="text-[#CBD5E1]">•</span>
@@ -231,7 +231,7 @@ export const DonationSuccessPage: React.FC<DonationSuccessPageProps> = ({
             onClick={onGoToExplore}
             className="text-[#64748B] hover:text-[#0F172A] font-medium inline-flex items-center gap-1 cursor-pointer py-1"
           >
-            <span>بازگشت به صفحه کاوش</span>
+            <span>صفحه کاوش</span>
             <ArrowLeft size={14} />
           </button>
         </div>
